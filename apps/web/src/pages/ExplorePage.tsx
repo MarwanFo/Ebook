@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import {
   Compass,
@@ -8,15 +8,14 @@ import {
   BookOpen,
   Flame,
   Loader2,
-  ChevronLeft,
-  ChevronRight,
   X,
   Library,
+  ChevronDown,
 } from 'lucide-react';
 import { PublicBookDto } from '@bookflow/shared-types';
 import { useAuthStore } from '../features/auth/stores/auth-store';
 import { useBooks } from '../features/books/hooks/useBooks';
-import { useExploreBooks } from '../features/books/hooks/useExploreBooks';
+import { useInfiniteExploreBooks } from '../features/books/hooks/useExploreBooks';
 import { useImportPublicBook } from '../features/books/hooks/useImportPublicBook';
 import { RealisticBookCover } from '../features/books/components/RealisticBookCover';
 
@@ -41,18 +40,20 @@ export const ExplorePage: React.FC = () => {
   const [searchInput, setSearchInput] = useState('');
   const [debouncedSearch, setDebouncedSearch] = useState('');
   const [selectedTopic, setSelectedTopic] = useState('');
-  const [currentPage, setCurrentPage] = useState(1);
   const [importingId, setImportingId] = useState<number | null>(null);
   const [recentlyImported, setRecentlyImported] = useState<Record<number, string>>({}); // gutenbergId -> userBookId
+  const [failedCovers, setFailedCovers] = useState<Record<number, boolean>>({});
   const [importError, setImportError] = useState<string | null>(null);
 
-  // Fetch explore books
+  // Fetch explore books with infinite pagination across the full API catalog
   const {
     data: exploreData,
     isLoading,
-    isFetching,
-  } = useExploreBooks({
-    page: currentPage,
+    isFetchingNextPage,
+    hasNextPage,
+    fetchNextPage,
+  } = useInfiniteExploreBooks({
+    limit: 48,
     search: debouncedSearch || undefined,
     topic: selectedTopic || undefined,
   });
@@ -69,21 +70,36 @@ export const ExplorePage: React.FC = () => {
       ? userBooksData.data
       : [];
 
+  // Flatten and deduplicate books across loaded pages
+  const { books, totalCatalogCount } = useMemo(() => {
+    const pages = exploreData?.pages || [];
+    const seen = new Set<number>();
+    const combined: PublicBookDto[] = [];
+    for (const p of pages) {
+      for (const b of p.results || []) {
+        if (!seen.has(b.id)) {
+          seen.add(b.id);
+          combined.push(b);
+        }
+      }
+    }
+    const count = pages[0]?.count ?? combined.length;
+    return { books: combined, totalCatalogCount: count };
+  }, [exploreData]);
+
   const handleSearchSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    setCurrentPage(1);
     setDebouncedSearch(searchInput.trim());
   };
 
   const handleClearSearch = () => {
     setSearchInput('');
     setDebouncedSearch('');
-    setCurrentPage(1);
+    setSelectedTopic('');
   };
 
   const handleTopicClick = (topicVal: string) => {
     setSelectedTopic(topicVal);
-    setCurrentPage(1);
   };
 
   const handleImportBook = async (book: PublicBookDto) => {
@@ -118,16 +134,21 @@ export const ExplorePage: React.FC = () => {
     }
   };
 
-  const books = exploreData?.results || [];
-
   return (
     <div className="w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-8 animate-fade-in">
       {/* Page Header */}
       <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 border-b border-paper-200 dark:border-paper-800 pb-6">
         <div>
-          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-brand-500/10 text-brand-600 dark:text-brand-400 text-xs font-semibold mb-2">
-            <Compass className="w-3.5 h-3.5" />
-            <span>Public Library Catalog</span>
+          <div className="flex flex-wrap items-center gap-2 mb-2">
+            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-brand-500/10 text-brand-600 dark:text-brand-400 text-xs font-semibold">
+              <Compass className="w-3.5 h-3.5" />
+              <span>Public Library Catalog</span>
+            </div>
+            {totalCatalogCount > 0 && (
+              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-paper-100 dark:bg-paper-800 text-ink-700 dark:text-paper-300 text-xs font-medium">
+                {totalCatalogCount.toLocaleString()} Books Available
+              </span>
+            )}
           </div>
           <h1 className="text-3xl font-serif font-bold text-ink-900 dark:text-paper-50 tracking-tight">
             Discover & Add Books
@@ -223,7 +244,7 @@ export const ExplorePage: React.FC = () => {
       {/* Loading Skeleton / Spinner */}
       {isLoading ? (
         <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-6">
-          {Array.from({ length: 12 }).map((_, i) => (
+          {Array.from({ length: 18 }).map((_, i) => (
             <div
               key={i}
               className="flex flex-col space-y-3 p-3 rounded-xl border border-paper-200 dark:border-paper-800 bg-white/50 dark:bg-paper-900/50 animate-pulse"
@@ -269,6 +290,7 @@ export const ExplorePage: React.FC = () => {
               (ub) => ub.title.trim().toLowerCase() === book.title.trim().toLowerCase(),
             );
             const targetReaderId = importedBookId || existingBook?.id;
+            const showImageCover = Boolean(book.coverUrl) && !failedCovers[book.id];
 
             return (
               <div
@@ -277,11 +299,12 @@ export const ExplorePage: React.FC = () => {
               >
                 {/* Book Cover with Realistic 3D Styling */}
                 <div className="w-full aspect-[2/3] mb-3 relative overflow-hidden rounded-md shadow-sm">
-                  {book.coverUrl ? (
+                  {showImageCover ? (
                     <img
-                      src={book.coverUrl}
+                      src={book.coverUrl!}
                       alt={book.title}
                       loading="lazy"
+                      onError={() => setFailedCovers((prev) => ({ ...prev, [book.id]: true }))}
                       className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-105"
                     />
                   ) : (
@@ -380,30 +403,33 @@ export const ExplorePage: React.FC = () => {
         </div>
       )}
 
-      {/* Pagination Controls */}
-      {exploreData && (exploreData.nextPage || exploreData.previousPage) && (
-        <div className="flex items-center justify-center gap-4 pt-4 border-t border-paper-200 dark:border-paper-800">
-          <button
-            type="button"
-            disabled={!exploreData.previousPage || isFetching}
-            onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
-            className="inline-flex items-center gap-1 px-4 py-2 rounded-xl border border-paper-300 dark:border-paper-700 text-xs font-medium text-ink-700 dark:text-paper-300 hover:bg-paper-100 dark:hover:bg-paper-800 disabled:opacity-30 disabled:pointer-events-none transition-colors"
-          >
-            <ChevronLeft className="w-4 h-4" />
-            <span>Previous</span>
-          </button>
-          <span className="text-xs font-medium text-ink-600 dark:text-paper-400">
-            Page {currentPage}
-          </span>
-          <button
-            type="button"
-            disabled={!exploreData.nextPage || isFetching}
-            onClick={() => setCurrentPage((p) => p + 1)}
-            className="inline-flex items-center gap-1 px-4 py-2 rounded-xl border border-paper-300 dark:border-paper-700 text-xs font-medium text-ink-700 dark:text-paper-300 hover:bg-paper-100 dark:hover:bg-paper-800 disabled:opacity-30 disabled:pointer-events-none transition-colors"
-          >
-            <span>Next</span>
-            <ChevronRight className="w-4 h-4" />
-          </button>
+      {/* Load More / Catalog Status Bar */}
+      {books.length > 0 && (
+        <div className="flex flex-col items-center justify-center gap-3 pt-6 border-t border-paper-200 dark:border-paper-800">
+          <p className="text-xs text-ink-600 dark:text-paper-400">
+            Showing <strong>{books.length.toLocaleString()}</strong> of{' '}
+            <strong>{totalCatalogCount.toLocaleString()}</strong> books in catalog
+          </p>
+          {hasNextPage && (
+            <button
+              type="button"
+              disabled={isFetchingNextPage}
+              onClick={() => fetchNextPage()}
+              className="inline-flex items-center gap-2 px-6 py-2.5 rounded-xl bg-brand-500 hover:bg-brand-600 text-white text-sm font-semibold shadow-xs transition-all disabled:opacity-60 disabled:cursor-wait"
+            >
+              {isFetchingNextPage ? (
+                <>
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                  <span>Loading more books...</span>
+                </>
+              ) : (
+                <>
+                  <ChevronDown className="w-4 h-4" />
+                  <span>Load More Books</span>
+                </>
+              )}
+            </button>
+          )}
         </div>
       )}
     </div>

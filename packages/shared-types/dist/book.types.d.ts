@@ -89,6 +89,7 @@ export interface ImportPublicBookDto {
 }
 export interface ExploreBooksQueryDto {
     page?: number;
+    limit?: number;
     search?: string;
     topic?: string;
 }

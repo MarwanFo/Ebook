@@ -68,6 +68,7 @@ export const booksApi = {
   async exploreBooks(query: ExploreBooksQueryDto = {}): Promise<ExploreBooksResponseDto> {
     const params = new URLSearchParams();
     if (query.page) params.append('page', String(query.page));
+    if (query.limit) params.append('limit', String(query.limit));
     if (query.search) params.append('search', query.search);
     if (query.topic) params.append('topic', query.topic);
 

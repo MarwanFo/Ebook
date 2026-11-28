@@ -407,16 +407,21 @@ export class BooksService {
     return { stream, mimeType };
   }
 
-  async explorePublicBooks(query: ExploreBooksQueryDto): Promise<ExploreBooksResponseDto> {
-    const CURATED_CLASSICS: PublicBookDto[] = [
+  private gutendexCooldownUntil = 0;
+
+  private getCuratedClassics(): PublicBookDto[] {
+    const classics: Array<{
+      id: number;
+      title: string;
+      authors: string[];
+      subjects: string[];
+      downloadCount: number;
+    }> = [
       {
         id: 1342,
         title: 'Pride and Prejudice',
         authors: ['Jane Austen'],
         subjects: ['Classic Literature', 'Romance', 'British Fiction'],
-        languages: ['en'],
-        coverUrl: 'https://gutenberg.pglaf.org/cache/epub/1342/pg1342.cover.medium.jpg',
-        downloadUrl: 'https://gutenberg.pglaf.org/cache/epub/1342/pg1342-images.epub',
         downloadCount: 208430,
       },
       {
@@ -424,9 +429,6 @@ export class BooksService {
         title: 'Frankenstein; Or, The Modern Prometheus',
         authors: ['Mary Wollstonecraft Shelley'],
         subjects: ['Gothic Fiction', 'Science Fiction', 'Horror'],
-        languages: ['en'],
-        coverUrl: 'https://gutenberg.pglaf.org/cache/epub/84/pg84.cover.medium.jpg',
-        downloadUrl: 'https://gutenberg.pglaf.org/cache/epub/84/pg84-images.epub',
         downloadCount: 142100,
       },
       {
@@ -434,9 +436,6 @@ export class BooksService {
         title: 'The Adventures of Sherlock Holmes',
         authors: ['Arthur Conan Doyle'],
         subjects: ['Mystery', 'Detective Stories', 'Classic'],
-        languages: ['en'],
-        coverUrl: 'https://gutenberg.pglaf.org/cache/epub/1661/pg1661.cover.medium.jpg',
-        downloadUrl: 'https://gutenberg.pglaf.org/cache/epub/1661/pg1661-images.epub',
         downloadCount: 104500,
       },
       {
@@ -444,9 +443,6 @@ export class BooksService {
         title: 'Dracula',
         authors: ['Bram Stoker'],
         subjects: ['Vampires', 'Gothic Fiction', 'Horror'],
-        languages: ['en'],
-        coverUrl: 'https://gutenberg.pglaf.org/cache/epub/345/pg345.cover.medium.jpg',
-        downloadUrl: 'https://gutenberg.pglaf.org/cache/epub/345/pg345-images.epub',
         downloadCount: 96800,
       },
       {
@@ -454,9 +450,6 @@ export class BooksService {
         title: 'The Picture of Dorian Gray',
         authors: ['Oscar Wilde'],
         subjects: ['Philosophical Fiction', 'Gothic', 'Morality'],
-        languages: ['en'],
-        coverUrl: 'https://gutenberg.pglaf.org/cache/epub/174/pg174.cover.medium.jpg',
-        downloadUrl: 'https://gutenberg.pglaf.org/cache/epub/174/pg174-images.epub',
         downloadCount: 88200,
       },
       {
@@ -464,9 +457,6 @@ export class BooksService {
         title: 'Moby Dick; Or, The Whale',
         authors: ['Herman Melville'],
         subjects: ['Adventure', 'Sea Stories', 'Classic'],
-        languages: ['en'],
-        coverUrl: 'https://gutenberg.pglaf.org/cache/epub/2701/pg2701.cover.medium.jpg',
-        downloadUrl: 'https://gutenberg.pglaf.org/cache/epub/2701/pg2701-images.epub',
         downloadCount: 81400,
       },
       {
@@ -474,80 +464,175 @@ export class BooksService {
         title: 'A Tale of Two Cities',
         authors: ['Charles Dickens'],
         subjects: ['Historical Fiction', 'French Revolution', 'Classic'],
-        languages: ['en'],
-        coverUrl: 'https://gutenberg.pglaf.org/cache/epub/98/pg98.cover.medium.jpg',
-        downloadUrl: 'https://gutenberg.pglaf.org/cache/epub/98/pg98-images.epub',
         downloadCount: 78500,
       },
       {
         id: 11,
         title: "Alice's Adventures in Wonderland",
         authors: ['Lewis Carroll'],
-        subjects: ['Fantasy', "Children's Literature", 'Nonsense Fiction'],
-        languages: ['en'],
-        coverUrl: 'https://gutenberg.pglaf.org/cache/epub/11/pg11.cover.medium.jpg',
-        downloadUrl: 'https://gutenberg.pglaf.org/cache/epub/11/pg11-images.epub',
+        subjects: ['Fantasy', "Children's Literature", 'Fiction'],
         downloadCount: 76300,
       },
       {
         id: 35,
         title: 'The Time Machine',
         authors: ['H. G. Wells'],
-        subjects: ['Science Fiction', 'Time Travel', 'Dystopia'],
-        languages: ['en'],
-        coverUrl: 'https://gutenberg.pglaf.org/cache/epub/35/pg35.cover.medium.jpg',
-        downloadUrl: 'https://gutenberg.pglaf.org/cache/epub/35/pg35-images.epub',
+        subjects: ['Science Fiction', 'Time Travel', 'Adventure'],
         downloadCount: 69200,
       },
       {
         id: 5200,
         title: 'Metamorphosis',
         authors: ['Franz Kafka'],
-        subjects: ['Psychological Fiction', 'Absurdist', 'Classic'],
-        languages: ['en'],
-        coverUrl: 'https://gutenberg.pglaf.org/cache/epub/5200/pg5200.cover.medium.jpg',
-        downloadUrl: 'https://gutenberg.pglaf.org/cache/epub/5200/pg5200-images.epub',
+        subjects: ['Psychological Fiction', 'Philosophy', 'Classic'],
         downloadCount: 65100,
       },
       {
         id: 2591,
         title: "Grimms' Fairy Tales",
         authors: ['Jacob Grimm', 'Wilhelm Grimm'],
-        subjects: ['Folklore', 'Fairy Tales', 'Mythology'],
-        languages: ['en'],
-        coverUrl: 'https://gutenberg.pglaf.org/cache/epub/2591/pg2591.cover.medium.jpg',
-        downloadUrl: 'https://gutenberg.pglaf.org/cache/epub/2591/pg2591-images.epub',
+        subjects: ['Folklore', 'Fairy Tales', 'Fiction'],
         downloadCount: 62400,
       },
       {
         id: 74,
         title: 'The Adventures of Tom Sawyer',
         authors: ['Mark Twain'],
-        subjects: ['Adventure', 'Humorous Fiction', 'American Classics'],
-        languages: ['en'],
-        coverUrl: 'https://gutenberg.pglaf.org/cache/epub/74/pg74.cover.medium.jpg',
-        downloadUrl: 'https://gutenberg.pglaf.org/cache/epub/74/pg74-images.epub',
+        subjects: ['Adventure', 'Humorous Fiction', 'Classic'],
         downloadCount: 59300,
+      },
+      {
+        id: 1400,
+        title: 'Great Expectations',
+        authors: ['Charles Dickens'],
+        subjects: ['Classic Literature', 'Fiction', 'Coming of Age'],
+        downloadCount: 57100,
+      },
+      {
+        id: 1260,
+        title: 'Jane Eyre: An Autobiography',
+        authors: ['Charlotte Brontë'],
+        subjects: ['Gothic Fiction', 'Romance', 'Classic Literature'],
+        downloadCount: 54900,
+      },
+      {
+        id: 768,
+        title: 'Wuthering Heights',
+        authors: ['Emily Brontë'],
+        subjects: ['Gothic Fiction', 'Romance', 'Classic Literature'],
+        downloadCount: 52300,
+      },
+      {
+        id: 2554,
+        title: 'Crime and Punishment',
+        authors: ['Fyodor Dostoevsky'],
+        subjects: ['Philosophical Fiction', 'Mystery', 'Classic'],
+        downloadCount: 50800,
+      },
+      {
+        id: 1184,
+        title: 'The Count of Monte Cristo',
+        authors: ['Alexandre Dumas'],
+        subjects: ['Adventure', 'Historical Fiction', 'Classic'],
+        downloadCount: 49200,
+      },
+      {
+        id: 120,
+        title: 'Treasure Island',
+        authors: ['Robert Louis Stevenson'],
+        subjects: ['Adventure', 'Pirates', 'Classic'],
+        downloadCount: 46700,
+      },
+      {
+        id: 16,
+        title: 'Peter Pan',
+        authors: ['J. M. Barrie'],
+        subjects: ['Fantasy', 'Adventure', 'Fiction'],
+        downloadCount: 44100,
+      },
+      {
+        id: 161,
+        title: 'Sense and Sensibility',
+        authors: ['Jane Austen'],
+        subjects: ['Romance', 'Classic Literature', 'British Fiction'],
+        downloadCount: 41900,
+      },
+      {
+        id: 158,
+        title: 'Emma',
+        authors: ['Jane Austen'],
+        subjects: ['Romance', 'Classic Literature', 'Comedy'],
+        downloadCount: 39800,
+      },
+      {
+        id: 135,
+        title: 'Les Misérables',
+        authors: ['Victor Hugo'],
+        subjects: ['Historical Fiction', 'Classic Literature', 'Philosophy'],
+        downloadCount: 38200,
+      },
+      {
+        id: 996,
+        title: 'Don Quixote',
+        authors: ['Miguel de Cervantes'],
+        subjects: ['Adventure', 'Classic Literature', 'Satire'],
+        downloadCount: 36500,
+      },
+      {
+        id: 46,
+        title: 'A Christmas Carol in Prose',
+        authors: ['Charles Dickens'],
+        subjects: ['Classic Literature', 'Ghost Stories', 'Gothic'],
+        downloadCount: 35100,
       },
     ];
 
+    return classics.map((c) => ({
+      id: c.id,
+      title: c.title,
+      authors: c.authors,
+      subjects: c.subjects,
+      languages: ['en'],
+      coverUrl: `https://gutenberg.pglaf.org/cache/epub/${c.id}/pg${c.id}.cover.medium.jpg`,
+      downloadUrl: `https://gutenberg.pglaf.org/cache/epub/${c.id}/pg${c.id}-images.epub`,
+      downloadCount: c.downloadCount,
+    }));
+  }
+
+  private normalizeAuthorName(raw: string): string {
+    const cleaned = raw
+      .replace(/,\s*\d{4}\??\s*-\s*(\d{4}\??)?/g, '')
+      .replace(/\s*\[[^\]]+\]/g, '')
+      .trim();
+    const parts = cleaned
+      .split(',')
+      .map((p) => p.trim())
+      .filter(Boolean);
+    return parts.length === 2 ? `${parts[1]} ${parts[0]}` : cleaned;
+  }
+
+  private async fetchFromGutendex(
+    query: ExploreBooksQueryDto,
+  ): Promise<ExploreBooksResponseDto | null> {
+    if (Date.now() < this.gutendexCooldownUntil) {
+      return null;
+    }
+
+    const params = new URLSearchParams();
+    if (query.page) params.append('page', String(query.page));
+    if (query.search) params.append('search', query.search);
+    if (query.topic) params.append('topic', query.topic);
+    params.append('languages', 'en');
+
+    const gutendexUrl = `https://gutendex.com/books/?${params.toString()}`;
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), 3500);
+
     try {
-      const params = new URLSearchParams();
-      if (query.page) params.append('page', String(query.page));
-      if (query.search) params.append('search', query.search);
-      if (query.topic) params.append('topic', query.topic);
-      params.append('languages', 'en');
-
-      const gutendexUrl = `https://gutendex.com/books?${params.toString()}`;
-      const controller = new AbortController();
-      const timeoutId = setTimeout(() => controller.abort(), 6000);
-
       const res = await fetch(gutendexUrl, {
-        headers: {
-          'User-Agent': 'BookFlow-EbookReader/1.0',
-        },
+        headers: { 'User-Agent': 'BookFlow-EbookReader/1.0' },
         signal: controller.signal,
-      }).finally(() => clearTimeout(timeoutId));
+      });
 
       if (!res.ok) {
         throw new Error(`Gutendex responded with ${res.status}`);
@@ -570,38 +655,28 @@ export class BooksService {
 
       const results: PublicBookDto[] = [];
       for (const b of data.results || []) {
-        // Find epub format
         const hasEpub =
           b.formats['application/epub+zip'] || b.formats['application/octet-stream'] || null;
-
         if (!hasEpub) continue;
-
-        // Ensure downloadUrl and coverUrl point to the pglaf mirror to bypass 503 bot blocks
-        const downloadUrl = `https://gutenberg.pglaf.org/cache/epub/${b.id}/pg${b.id}-images.epub`;
-        const coverUrl = b.formats['image/jpeg']
-          ? `https://gutenberg.pglaf.org/cache/epub/${b.id}/pg${b.id}.cover.medium.jpg`
-          : null;
-
-        const authorNames = Array.isArray(b.authors)
-          ? b.authors
-              .map((a) => {
-                if (!a.name) return '';
-                const parts = a.name.split(',').map((p) => p.trim());
-                return parts.length === 2 ? `${parts[1]} ${parts[0]}` : a.name;
-              })
-              .filter(Boolean)
-          : [];
 
         results.push({
           id: b.id,
           title: b.title,
-          authors: authorNames,
+          authors: Array.isArray(b.authors)
+            ? b.authors.map((a) => (a.name ? this.normalizeAuthorName(a.name) : '')).filter(Boolean)
+            : [],
           subjects: Array.isArray(b.subjects) ? b.subjects.slice(0, 4) : [],
           languages: b.languages || ['en'],
-          coverUrl,
-          downloadUrl,
+          coverUrl: b.formats['image/jpeg']
+            ? `https://gutenberg.pglaf.org/cache/epub/${b.id}/pg${b.id}.cover.medium.jpg`
+            : null,
+          downloadUrl: `https://gutenberg.pglaf.org/cache/epub/${b.id}/pg${b.id}-images.epub`,
           downloadCount: b.download_count || 0,
         });
+      }
+
+      if (results.length === 0 && !query.search && !query.topic) {
+        return null;
       }
 
       let nextPage: number | null = null;
@@ -619,36 +694,205 @@ export class BooksService {
         count: data.count || results.length,
         nextPage,
         previousPage,
-        results: results.length > 0 ? results : CURATED_CLASSICS,
+        results,
       };
     } catch (error) {
+      this.gutendexCooldownUntil = Date.now() + 5 * 60 * 1000;
       this.logger.warn(
-        `Gutendex fetch failed or timed out: ${(error as Error).message}. Returning curated collection.`,
+        `Gutendex fetch failed or timed out: ${(error as Error).message}. Switching to Internet Archive catalog.`,
       );
+      return null;
+    } finally {
+      clearTimeout(timeoutId);
+    }
+  }
 
-      // Filter curated classics if search or topic is present
-      let filtered = CURATED_CLASSICS;
-      if (query.search) {
-        const s = query.search.toLowerCase();
-        filtered = filtered.filter(
-          (b) =>
-            b.title.toLowerCase().includes(s) ||
-            b.authors.some((a) => a.toLowerCase().includes(s)) ||
-            b.subjects.some((sub) => sub.toLowerCase().includes(s)),
-        );
+  private async fetchFromArchiveOrg(
+    query: ExploreBooksQueryDto,
+  ): Promise<ExploreBooksResponseDto | null> {
+    const page = Math.max(1, query.page || 1);
+    const rows = Math.min(100, Math.max(12, query.limit || 48));
+
+    const sanitizeSolr = (input: string) =>
+      input
+        .replace(/[+\-&|!(){}[\]^"~*?:\\/]/g, ' ')
+        .replace(/\s+/g, ' ')
+        .trim();
+
+    const clauses = [
+      'collection:gutenberg',
+      'format:EPUB',
+      '(language:en OR language:eng)',
+      '-subject:erotic',
+      '-subject:pornography',
+      '-subject:sexual',
+      '-title:erotic',
+    ];
+
+    if (query.search && query.search.trim()) {
+      const term = sanitizeSolr(query.search);
+      if (term) {
+        clauses.push(`(title:(${term}) OR creator:(${term}) OR subject:(${term}))`);
       }
-      if (query.topic) {
-        const t = query.topic.toLowerCase();
-        filtered = filtered.filter((b) => b.subjects.some((sub) => sub.toLowerCase().includes(t)));
+    }
+
+    if (query.topic && query.topic.trim()) {
+      const topicLower = query.topic.trim().toLowerCase();
+      const topicClauseMap: Record<string, string> = {
+        classic: '(subject:(literature) OR subject:(classic) OR subject:(classics))',
+        gothic: '(subject:(gothic) OR subject:(horror) OR subject:(ghost))',
+      };
+      const mapped = topicClauseMap[topicLower];
+      if (mapped) {
+        clauses.push(mapped);
+      } else {
+        const term = sanitizeSolr(query.topic);
+        if (term) {
+          clauses.push(`(subject:(${term}) OR title:(${term}))`);
+        }
+      }
+    }
+
+    const params = new URLSearchParams({
+      q: clauses.join(' AND '),
+      'sort[]': 'downloads desc',
+      rows: String(rows),
+      page: String(page),
+      output: 'json',
+    });
+    for (const field of ['identifier', 'title', 'creator', 'subject', 'downloads']) {
+      params.append('fl[]', field);
+    }
+
+    const url = `https://archive.org/advancedsearch.php?${params.toString()}`;
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), 7000);
+
+    try {
+      const res = await fetch(url, {
+        headers: { 'User-Agent': 'BookFlow-EbookReader/1.0' },
+        signal: controller.signal,
+      });
+
+      if (!res.ok) {
+        throw new Error(`Archive.org responded with ${res.status}`);
+      }
+
+      const data = (await res.json()) as {
+        response?: {
+          numFound?: number;
+          docs?: Array<{
+            identifier: string;
+            title?: string | string[];
+            creator?: string | string[];
+            subject?: string | string[];
+            downloads?: number;
+          }>;
+        };
+      };
+
+      const docs = data.response?.docs || [];
+      const totalCount = data.response?.numFound || docs.length;
+      const results: PublicBookDto[] = [];
+      const seenIds = new Set<number>();
+
+      // Prepend curated classics on unfiltered page 1 so iconic masterpieces appear alongside the full catalog
+      if (page === 1 && !query.search && !query.topic) {
+        for (const classic of this.getCuratedClassics()) {
+          seenIds.add(classic.id);
+          results.push(classic);
+        }
+      }
+
+      for (const doc of docs) {
+        const gutMatch = doc.identifier.match(/(\d+)gut$/);
+        if (!gutMatch) continue;
+        const gutenbergId = parseInt(gutMatch[1], 10);
+        if (!Number.isFinite(gutenbergId) || gutenbergId <= 0 || seenIds.has(gutenbergId)) continue;
+        seenIds.add(gutenbergId);
+
+        const rawTitle = Array.isArray(doc.title) ? doc.title[0] : doc.title;
+        if (!rawTitle) continue;
+
+        const rawCreators = Array.isArray(doc.creator)
+          ? doc.creator
+          : doc.creator
+            ? [doc.creator]
+            : [];
+        const authors = rawCreators
+          .map((c) => this.normalizeAuthorName(c))
+          .filter(Boolean)
+          .slice(0, 3);
+
+        const rawSubjects = Array.isArray(doc.subject)
+          ? doc.subject
+          : doc.subject
+            ? [doc.subject]
+            : [];
+        const subjects = rawSubjects
+          .map((s) => s.trim())
+          .filter((s) => s.length > 2)
+          .slice(0, 4);
+
+        results.push({
+          id: gutenbergId,
+          title: rawTitle.trim(),
+          authors,
+          subjects,
+          languages: ['en'],
+          coverUrl: `https://gutenberg.pglaf.org/cache/epub/${gutenbergId}/pg${gutenbergId}.cover.medium.jpg`,
+          downloadUrl: `https://gutenberg.pglaf.org/cache/epub/${gutenbergId}/pg${gutenbergId}-images.epub`,
+          downloadCount: doc.downloads || 0,
+        });
       }
 
       return {
-        count: filtered.length,
-        nextPage: null,
-        previousPage: null,
-        results: filtered,
+        count: totalCount,
+        nextPage: page * rows < totalCount ? page + 1 : null,
+        previousPage: page > 1 ? page - 1 : null,
+        results,
       };
+    } catch (error) {
+      this.logger.warn(`Archive.org catalog fetch failed: ${(error as Error).message}`);
+      return null;
+    } finally {
+      clearTimeout(timeoutId);
     }
+  }
+
+  async explorePublicBooks(query: ExploreBooksQueryDto): Promise<ExploreBooksResponseDto> {
+    const gutendexResult = await this.fetchFromGutendex(query);
+    if (gutendexResult) {
+      return gutendexResult;
+    }
+
+    const archiveResult = await this.fetchFromArchiveOrg(query);
+    if (archiveResult) {
+      return archiveResult;
+    }
+
+    // Emergency offline fallback if both external APIs fail
+    let filtered = this.getCuratedClassics();
+    if (query.search) {
+      const s = query.search.toLowerCase();
+      filtered = filtered.filter(
+        (b) =>
+          b.title.toLowerCase().includes(s) ||
+          b.authors.some((a) => a.toLowerCase().includes(s)) ||
+          b.subjects.some((sub) => sub.toLowerCase().includes(s)),
+      );
+    }
+    if (query.topic) {
+      const t = query.topic.toLowerCase();
+      filtered = filtered.filter((b) => b.subjects.some((sub) => sub.toLowerCase().includes(t)));
+    }
+
+    return {
+      count: filtered.length,
+      nextPage: null,
+      previousPage: null,
+      results: filtered,
+    };
   }
 
   async importPublicBook(userId: string, dto: ImportPublicBookDto): Promise<BookUploadResponseDto> {
