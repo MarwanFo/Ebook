@@ -1,16 +1,25 @@
 import React from 'react';
 import { BookFormat, BookStatus, BookSummaryDto } from '@bookflow/shared-types';
-import { Trash2 } from 'lucide-react';
+import { BookOpen, Trash2 } from 'lucide-react';
 import { booksApi } from '../services/books-api';
 import { RealisticBookCover, formatBookTitle } from './RealisticBookCover';
 
 interface BookCardProps {
   book: BookSummaryDto;
   onSelect: (book: BookSummaryDto) => void;
+  onRead?: (bookId: string) => void;
   onDelete: (id: string) => void;
 }
 
-export const BookCard: React.FC<BookCardProps> = ({ book, onSelect, onDelete }) => {
+export const BookCard: React.FC<BookCardProps> = ({ book, onSelect, onRead, onDelete }) => {
+  const handlePrimaryOpen = () => {
+    if (onRead) {
+      onRead(book.id);
+    } else {
+      onSelect(book);
+    }
+  };
+
   const getFormatBadgeClass = (format: BookFormat) => {
     return format === BookFormat.EPUB
       ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300'
@@ -21,19 +30,19 @@ export const BookCard: React.FC<BookCardProps> = ({ book, onSelect, onDelete }) 
     switch (status) {
       case BookStatus.READING:
         return (
-          <span className="text-[10px] px-2 py-0.5 rounded-full bg-blue-100 text-blue-700 font-medium">
+          <span className="text-[10px] px-2 py-0.5 rounded-full bg-blue-100 text-blue-700 dark:bg-blue-950/70 dark:text-blue-300 font-medium">
             Reading
           </span>
         );
       case BookStatus.COMPLETED:
         return (
-          <span className="text-[10px] px-2 py-0.5 rounded-full bg-green-100 text-green-700 font-medium">
+          <span className="text-[10px] px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700 dark:bg-emerald-950/70 dark:text-emerald-300 font-medium">
             Finished
           </span>
         );
       default:
         return (
-          <span className="text-[10px] px-2 py-0.5 rounded-full bg-gray-100 text-gray-700 font-medium">
+          <span className="text-[10px] px-2 py-0.5 rounded-full bg-paper-200 text-ink-700 dark:bg-paper-800 dark:text-paper-300 font-medium">
             Unread
           </span>
         );
@@ -42,8 +51,12 @@ export const BookCard: React.FC<BookCardProps> = ({ book, onSelect, onDelete }) 
 
   return (
     <div className="group relative flex flex-col bg-surface border border-border rounded-xl p-3 shadow-xs hover:shadow-md transition-all duration-200">
-      {/* 3D Realistic Book Cover */}
-      <div onClick={() => onSelect(book)} className="cursor-pointer mb-3">
+      {/* 3D Realistic Book Cover — click opens reader directly */}
+      <div
+        onClick={handlePrimaryOpen}
+        className="cursor-pointer mb-3 relative"
+        title={onRead ? 'Open in 3D Reader' : 'View details'}
+      >
         <RealisticBookCover
           title={book.title}
           author={book.author}
@@ -51,6 +64,14 @@ export const BookCard: React.FC<BookCardProps> = ({ book, onSelect, onDelete }) 
           format={book.format}
           isReading={book.status === BookStatus.READING}
         />
+        {onRead && (
+          <div className="absolute inset-x-2 bottom-2 z-20 opacity-0 group-hover:opacity-100 transition-opacity flex justify-center pointer-events-none">
+            <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-black/75 text-white text-[10px] font-semibold backdrop-blur-xs shadow">
+              <BookOpen className="w-3 h-3" />
+              {book.status === BookStatus.READING ? 'Continue Reading' : 'Read Now'}
+            </span>
+          </div>
+        )}
       </div>
 
       {/* Delete Quick Action Top Right */}
@@ -81,7 +102,7 @@ export const BookCard: React.FC<BookCardProps> = ({ book, onSelect, onDelete }) 
             {getStatusBadge(book.status)}
           </div>
           <h4
-            onClick={() => onSelect(book)}
+            onClick={handlePrimaryOpen}
             className="text-xs font-bold text-text line-clamp-2 cursor-pointer hover:text-primary transition-colors"
           >
             {formatBookTitle(book.title) || book.title}
@@ -89,15 +110,26 @@ export const BookCard: React.FC<BookCardProps> = ({ book, onSelect, onDelete }) 
           <p className="text-[11px] text-text-muted line-clamp-1 mt-0.5">
             {book.author || 'Unknown Author'}
           </p>
-          <div className="flex items-center justify-end mt-2 pt-1 border-t border-border/40">
+        </div>
+
+        <div className="flex items-center justify-between gap-2 mt-2.5 pt-2 border-t border-border/40">
+          {onRead && (
             <button
               type="button"
-              onClick={() => onSelect(book)}
-              className="text-[11px] font-semibold text-primary hover:text-primary-hover transition-colors"
+              onClick={() => onRead(book.id)}
+              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-primary/10 hover:bg-primary text-primary hover:text-primary-contrast text-[11px] font-semibold transition-colors"
             >
-              Details →
+              <BookOpen className="w-3 h-3" />
+              <span>{book.status === BookStatus.READING ? 'Continue' : 'Read'}</span>
             </button>
-          </div>
+          )}
+          <button
+            type="button"
+            onClick={() => onSelect(book)}
+            className="text-[11px] font-semibold text-text-muted hover:text-primary transition-colors ml-auto"
+          >
+            Details →
+          </button>
         </div>
       </div>
     </div>

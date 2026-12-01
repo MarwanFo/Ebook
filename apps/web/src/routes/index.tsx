@@ -1,5 +1,5 @@
 import React from 'react';
-import { Routes, Route } from 'react-router-dom';
+import { Routes, Route, Outlet } from 'react-router-dom';
 import { MainLayout } from '../components/layout/MainLayout';
 import { HomePage } from '../pages/HomePage';
 import { ExplorePage } from '../pages/ExplorePage';
@@ -14,16 +14,19 @@ import { NotFoundPage } from '../pages/NotFoundPage';
 import { ProtectedRoute } from '../features/auth/components/ProtectedRoute';
 import { PublicOnlyRoute } from '../features/auth/components/PublicOnlyRoute';
 
+const AuthLayout: React.FC = () => (
+  <div className="min-h-screen flex flex-col bg-paper-50 dark:bg-paper-950 transition-colors">
+    <main className="flex-1 min-w-0 flex flex-col">
+      <Outlet />
+    </main>
+  </div>
+);
+
 export const AppRoutes: React.FC = () => {
   return (
     <Routes>
-      <Route path="/" element={<MainLayout />}>
-        {/* Public home route */}
-        <Route index element={<HomePage />} />
-        <Route path="library" element={<HomePage />} />
-        <Route path="explore" element={<ExplorePage />} />
-
-        {/* Guest / Public-only routes */}
+      {/* Standalone Auth Routes (No Header or Sidebar Nav Bar) */}
+      <Route element={<AuthLayout />}>
         <Route
           path="login"
           element={
@@ -57,6 +60,13 @@ export const AppRoutes: React.FC = () => {
           }
         />
         <Route path="verify-email" element={<VerifyEmailPage />} />
+      </Route>
+
+      {/* Main Application Shell with Header & Sidebar */}
+      <Route path="/" element={<MainLayout />}>
+        <Route index element={<HomePage />} />
+        <Route path="library" element={<HomePage />} />
+        <Route path="explore" element={<ExplorePage />} />
 
         {/* Protected routes */}
         <Route

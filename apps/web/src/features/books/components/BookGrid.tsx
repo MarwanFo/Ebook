@@ -1,25 +1,34 @@
 import React from 'react';
 import { BookSummaryDto, PaginationMeta } from '@bookflow/shared-types';
+import { Compass, RotateCcw } from 'lucide-react';
 import { BookCard } from './BookCard';
 
 interface BookGridProps {
   books: BookSummaryDto[];
   isLoading: boolean;
   pagination?: PaginationMeta;
+  hasActiveFilters?: boolean;
+  onClearFilters?: () => void;
   onPageChange: (page: number) => void;
   onSelectBook: (book: BookSummaryDto) => void;
+  onReadBook?: (bookId: string) => void;
   onDeleteBook: (id: string) => void;
   onUploadClick: () => void;
+  onExploreClick?: () => void;
 }
 
 export const BookGrid: React.FC<BookGridProps> = ({
   books,
   isLoading,
   pagination,
+  hasActiveFilters = false,
+  onClearFilters,
   onPageChange,
   onSelectBook,
+  onReadBook,
   onDeleteBook,
   onUploadClick,
+  onExploreClick,
 }) => {
   if (isLoading) {
     return (
@@ -37,6 +46,26 @@ export const BookGrid: React.FC<BookGridProps> = ({
   }
 
   if (!books || books.length === 0) {
+    if (hasActiveFilters && onClearFilters) {
+      return (
+        <div className="flex flex-col items-center justify-center p-12 text-center bg-surface border border-dashed border-border rounded-2xl my-6">
+          <h3 className="text-base font-bold text-text mb-1">No books match your filters</h3>
+          <p className="text-xs text-text-muted max-w-sm mb-6">
+            Try clearing your search query or switching format and status filters to see your full
+            library.
+          </p>
+          <button
+            type="button"
+            onClick={onClearFilters}
+            className="inline-flex items-center gap-1.5 px-4 py-2 bg-primary text-primary-contrast rounded-lg text-xs font-semibold hover:bg-primary-hover shadow-sm transition-all"
+          >
+            <RotateCcw className="w-3.5 h-3.5" />
+            <span>Clear Filters</span>
+          </button>
+        </div>
+      );
+    }
+
     return (
       <div className="flex flex-col items-center justify-center p-12 text-center bg-surface border border-dashed border-border rounded-2xl my-6">
         <div className="w-16 h-16 rounded-full bg-primary/10 flex items-center justify-center text-primary mb-4">
@@ -51,16 +80,28 @@ export const BookGrid: React.FC<BookGridProps> = ({
         </div>
         <h3 className="text-base font-bold text-text mb-1">Your library is empty</h3>
         <p className="text-xs text-text-muted max-w-sm mb-6">
-          Upload EPUB or PDF documents to build your collection and start reading with authentic
-          typography and progress tracking.
+          Upload EPUB or PDF documents or add classics from our catalog to start reading in 3D Book
+          Mode.
         </p>
-        <button
-          type="button"
-          onClick={onUploadClick}
-          className="px-4 py-2 bg-primary text-primary-contrast rounded-lg text-xs font-semibold hover:bg-primary-hover shadow-sm transition-all"
-        >
-          Upload Your First Book
-        </button>
+        <div className="flex flex-wrap items-center justify-center gap-3">
+          <button
+            type="button"
+            onClick={onUploadClick}
+            className="px-4 py-2 bg-primary text-primary-contrast rounded-lg text-xs font-semibold hover:bg-primary-hover shadow-sm transition-all"
+          >
+            Upload Your First Book
+          </button>
+          {onExploreClick && (
+            <button
+              type="button"
+              onClick={onExploreClick}
+              className="inline-flex items-center gap-1.5 px-4 py-2 border border-border bg-surface text-text rounded-lg text-xs font-semibold hover:bg-surface-muted transition-all"
+            >
+              <Compass className="w-3.5 h-3.5 text-primary" />
+              <span>Explore Free Catalog</span>
+            </button>
+          )}
+        </div>
       </div>
     );
   }
@@ -69,7 +110,13 @@ export const BookGrid: React.FC<BookGridProps> = ({
     <div className="space-y-6">
       <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-4">
         {books.map((book) => (
-          <BookCard key={book.id} book={book} onSelect={onSelectBook} onDelete={onDeleteBook} />
+          <BookCard
+            key={book.id}
+            book={book}
+            onSelect={onSelectBook}
+            onRead={onReadBook}
+            onDelete={onDeleteBook}
+          />
         ))}
       </div>
 

@@ -180,12 +180,18 @@ export const PdfReader: React.FC<PdfReaderProps> = ({ bookId, bookTitle, author 
     }
   }, [currentPage, goToPage, viewMode]);
 
-  // Keyboard navigation
+  // Keyboard navigation & Escape drawer dismissal
   useEffect(() => {
-    if (viewMode === 'flipbook') return;
-
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (isTocOpen || isThumbnailsOpen) return;
+      if (e.key === 'Escape') {
+        setIsTocOpen(false);
+        setIsThumbnailsOpen(false);
+        setIsBookmarksOpen(false);
+        return;
+      }
+
+      if (viewMode === 'flipbook') return;
+      if (isTocOpen || isThumbnailsOpen || isBookmarksOpen) return;
       if (['INPUT', 'TEXTAREA'].includes((e.target as HTMLElement).tagName)) return;
 
       if (
@@ -204,7 +210,7 @@ export const PdfReader: React.FC<PdfReaderProps> = ({ bookId, bookTitle, author 
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [handleNext, handlePrev, isThumbnailsOpen, isTocOpen, viewMode]);
+  }, [handleNext, handlePrev, isBookmarksOpen, isThumbnailsOpen, isTocOpen, viewMode]);
 
   // Load PDF Document
   useEffect(() => {

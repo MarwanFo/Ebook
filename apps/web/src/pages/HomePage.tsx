@@ -13,7 +13,7 @@ import {
   Layers,
   Mail,
 } from 'lucide-react';
-import { BookQueryDto, BookSummaryDto } from '@bookflow/shared-types';
+import { BookQueryDto, BookStatus, BookSummaryDto } from '@bookflow/shared-types';
 import { useAuthStore } from '../features/auth/stores/auth-store';
 import { useBooks } from '../features/books/hooks/useBooks';
 import { useDeleteBook } from '../features/books/hooks/useDeleteBook';
@@ -46,6 +46,10 @@ export const HomePage: React.FC = () => {
   const { data: booksData, isLoading: isBooksLoading } = useBooks(filters, {
     enabled: isAuthenticated,
   });
+  const { data: recentBooksData } = useBooks(
+    { limit: 5, sortBy: 'lastOpenedAt', sortOrder: 'desc' },
+    { enabled: isAuthenticated },
+  );
   const { data: stats } = useLibraryStats({
     enabled: isAuthenticated,
   });
@@ -58,12 +62,35 @@ export const HomePage: React.FC = () => {
       ? booksData.data
       : [];
 
+  const recentList: BookSummaryDto[] = Array.isArray(recentBooksData)
+    ? recentBooksData
+    : Array.isArray(recentBooksData?.data)
+      ? recentBooksData.data
+      : [];
+
   const paginationMeta =
     booksData && !Array.isArray(booksData) && 'meta' in booksData && booksData.meta?.pagination
       ? booksData.meta.pagination
       : undefined;
 
-  const continueBook = booksList.find((b) => b.status === 'READING' || b.lastOpenedAt) || null;
+  const continueBook =
+    recentList.find((b) => b.status === BookStatus.READING || b.lastOpenedAt) ||
+    booksList.find((b) => b.status === BookStatus.READING || b.lastOpenedAt) ||
+    null;
+
+  const hasActiveFilters = Boolean(
+    (filters.search && filters.search.trim().length > 0) || filters.format || filters.status,
+  );
+
+  const handleClearFilters = () => {
+    setFilters((prev) => ({
+      ...prev,
+      page: 1,
+      search: undefined,
+      format: undefined,
+      status: undefined,
+    }));
+  };
 
   const handleFilterChange = (updated: Partial<BookQueryDto>) => {
     setFilters((prev) => ({ ...prev, ...updated }));
@@ -147,10 +174,16 @@ export const HomePage: React.FC = () => {
           </div>
         </div>
 
-        {/* Reading Dashboard Statistics */}
+        {/* Reading Dashboard Statistics (Interactive Quick Filters) */}
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
-          <div className="p-4 rounded-2xl bg-surface border border-border shadow-xs flex flex-col justify-between">
-            <div className="flex items-center justify-between text-text-muted text-xs font-semibold uppercase tracking-wider">
+          <button
+            type="button"
+            onClick={() => handleFilterChange({ status: undefined, page: 1 })}
+            className={`text-left p-4 rounded-2xl bg-surface border shadow-xs flex flex-col justify-between transition-all hover:border-primary/50 ${
+              !filters.status ? 'border-primary/40 ring-1 ring-primary/20' : 'border-border'
+            }`}
+          >
+            <div className="flex items-center justify-between text-text-muted text-xs font-semibold uppercase tracking-wider w-full">
               <span>Collection</span>
               <BookOpen className="w-4 h-4 text-primary" />
             </div>
@@ -160,10 +193,23 @@ export const HomePage: React.FC = () => {
               </span>
               <span className="text-xs text-text-muted ml-1.5 font-normal">titles</span>
             </div>
-          </div>
+          </button>
 
-          <div className="p-4 rounded-2xl bg-surface border border-border shadow-xs flex flex-col justify-between">
-            <div className="flex items-center justify-between text-text-muted text-xs font-semibold uppercase tracking-wider">
+          <button
+            type="button"
+            onClick={() =>
+              handleFilterChange({
+                status: filters.status === BookStatus.READING ? undefined : BookStatus.READING,
+                page: 1,
+              })
+            }
+            className={`text-left p-4 rounded-2xl bg-surface border shadow-xs flex flex-col justify-between transition-all hover:border-amber-500/50 ${
+              filters.status === BookStatus.READING
+                ? 'border-amber-500 ring-1 ring-amber-500/30'
+                : 'border-border'
+            }`}
+          >
+            <div className="flex items-center justify-between text-text-muted text-xs font-semibold uppercase tracking-wider w-full">
               <span>Reading</span>
               <Clock className="w-4 h-4 text-amber-500" />
             </div>
@@ -173,10 +219,23 @@ export const HomePage: React.FC = () => {
               </span>
               <span className="text-xs text-text-muted ml-1.5 font-normal">active</span>
             </div>
-          </div>
+          </button>
 
-          <div className="p-4 rounded-2xl bg-surface border border-border shadow-xs flex flex-col justify-between">
-            <div className="flex items-center justify-between text-text-muted text-xs font-semibold uppercase tracking-wider">
+          <button
+            type="button"
+            onClick={() =>
+              handleFilterChange({
+                status: filters.status === BookStatus.COMPLETED ? undefined : BookStatus.COMPLETED,
+                page: 1,
+              })
+            }
+            className={`text-left p-4 rounded-2xl bg-surface border shadow-xs flex flex-col justify-between transition-all hover:border-emerald-500/50 ${
+              filters.status === BookStatus.COMPLETED
+                ? 'border-emerald-500 ring-1 ring-emerald-500/30'
+                : 'border-border'
+            }`}
+          >
+            <div className="flex items-center justify-between text-text-muted text-xs font-semibold uppercase tracking-wider w-full">
               <span>Finished</span>
               <CheckCircle className="w-4 h-4 text-emerald-500" />
             </div>
@@ -186,7 +245,7 @@ export const HomePage: React.FC = () => {
               </span>
               <span className="text-xs text-text-muted ml-1.5 font-normal">books</span>
             </div>
-          </div>
+          </button>
 
           <div className="p-4 rounded-2xl bg-surface border border-border shadow-xs flex flex-col justify-between">
             <div className="flex items-center justify-between text-text-muted text-xs font-semibold uppercase tracking-wider">
@@ -249,18 +308,24 @@ export const HomePage: React.FC = () => {
           books={booksList}
           isLoading={isBooksLoading}
           pagination={paginationMeta}
+          hasActiveFilters={hasActiveFilters}
+          onClearFilters={handleClearFilters}
           onPageChange={(page) => handleFilterChange({ page })}
           onSelectBook={(book) => setSelectedBook(book)}
+          onReadBook={handleReadBook}
           onDeleteBook={handlePromptDelete}
           onUploadClick={() => setIsUploadOpen(true)}
+          onExploreClick={() => navigate('/explore')}
         />
 
         {/* Upload Modal */}
         <UploadModal
           isOpen={isUploadOpen}
           onClose={() => setIsUploadOpen(false)}
-          onSuccess={() => {
+          onSuccess={() => {}}
+          onRead={(bookId) => {
             setIsUploadOpen(false);
+            handleReadBook(bookId);
           }}
         />
 

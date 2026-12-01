@@ -1,5 +1,5 @@
 import React from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 import { BookOpen, Moon, Sun, Coffee, Menu, X, User, LogOut } from 'lucide-react';
 import { ReaderTheme } from '@bookflow/shared-types';
 import { useUIStore } from '../../stores/ui-store';
@@ -10,6 +10,17 @@ export const Header: React.FC = () => {
   const { theme, setTheme, isSidebarOpen, toggleSidebar } = useUIStore();
   const { user, isAuthenticated } = useAuth();
   const logoutMutation = useLogout();
+  const location = useLocation();
+
+  const isNavActive = (path: string) =>
+    location.pathname === path || (path === '/' && location.pathname === '/library');
+
+  const navLinkClass = (path: string) =>
+    `px-3 py-2 rounded-lg text-sm font-medium transition-colors ${
+      isNavActive(path)
+        ? 'bg-brand-500/12 text-brand-700 dark:text-brand-300 font-semibold'
+        : 'text-ink-700 hover:text-ink-900 hover:bg-paper-100 dark:text-paper-300 dark:hover:text-paper-100 dark:hover:bg-paper-800'
+    }`;
 
   return (
     <header className="sticky top-0 z-40 w-full border-b border-paper-200 dark:border-paper-800 bg-paper-50/90 dark:bg-paper-950/90 backdrop-blur-md transition-colors">
@@ -42,23 +53,14 @@ export const Header: React.FC = () => {
 
           {/* Navigation Links */}
           <nav className="hidden sm:flex items-center gap-1">
-            <Link
-              to="/"
-              className="px-3 py-2 rounded-lg text-sm font-medium text-ink-700 hover:text-ink-900 hover:bg-paper-100 dark:text-paper-300 dark:hover:text-paper-100 dark:hover:bg-paper-800 transition-colors"
-            >
+            <Link to="/" className={navLinkClass('/')}>
               {isAuthenticated ? 'Library' : 'Overview'}
             </Link>
-            <Link
-              to="/explore"
-              className="px-3 py-2 rounded-lg text-sm font-medium text-ink-700 hover:text-ink-900 hover:bg-paper-100 dark:text-paper-300 dark:hover:text-paper-100 dark:hover:bg-paper-800 transition-colors"
-            >
+            <Link to="/explore" className={navLinkClass('/explore')}>
               Explore
             </Link>
             {isAuthenticated && (
-              <Link
-                to="/profile"
-                className="px-3 py-2 rounded-lg text-sm font-medium text-ink-700 hover:text-ink-900 hover:bg-paper-100 dark:text-paper-300 dark:hover:text-paper-100 dark:hover:bg-paper-800 transition-colors"
-              >
+              <Link to="/profile" className={navLinkClass('/profile')}>
                 Settings
               </Link>
             )}

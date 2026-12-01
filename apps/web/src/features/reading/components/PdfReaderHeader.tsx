@@ -36,6 +36,7 @@ interface PdfReaderHeaderProps {
   bookmarkCount?: number;
   isFullscreen: boolean;
   onToggleFullscreen: () => void;
+  isEpub?: boolean;
 }
 
 export const PdfReaderHeader: React.FC<PdfReaderHeaderProps> = ({
@@ -53,6 +54,7 @@ export const PdfReaderHeader: React.FC<PdfReaderHeaderProps> = ({
   bookmarkCount = 0,
   isFullscreen,
   onToggleFullscreen,
+  isEpub = false,
 }) => {
   const navigate = useNavigate();
   const {
@@ -147,46 +149,48 @@ export const PdfReaderHeader: React.FC<PdfReaderHeaderProps> = ({
 
       {/* Right Section: Zoom, View Modes, Theme & Fullscreen Controls */}
       <div className="flex items-center gap-1 flex-shrink-0">
-        {/* Zoom Controls (Hidden on narrow mobile) */}
-        <div className="hidden sm:flex items-center gap-0.5 border-r border-current/15 pr-2 mr-1">
-          <button
-            type="button"
-            onClick={zoomOut}
-            className={`p-1.5 rounded-lg transition-colors ${buttonHoverClasses}`}
-            title="Zoom Out"
-            aria-label="Zoom Out"
-          >
-            <ZoomOut className="w-4 h-4" />
-          </button>
-          <span className="text-xs font-mono font-medium px-1.5 min-w-[3rem] text-center">
-            {zoomMode === 'fit-width'
-              ? 'Width'
-              : zoomMode === 'fit-page'
-                ? 'Page'
-                : `${Math.round(zoom * 100)}%`}
-          </span>
-          <button
-            type="button"
-            onClick={zoomIn}
-            className={`p-1.5 rounded-lg transition-colors ${buttonHoverClasses}`}
-            title="Zoom In"
-            aria-label="Zoom In"
-          >
-            <ZoomIn className="w-4 h-4" />
-          </button>
-          <button
-            type="button"
-            onClick={() => setZoomMode(zoomMode === 'fit-width' ? 'custom' : 'fit-width')}
-            className={`px-2 py-1 rounded text-[11px] font-medium transition-colors ${
-              zoomMode === 'fit-width' ? activeBtnClasses : buttonHoverClasses
-            }`}
-            title="Fit to Width"
-          >
-            Fit W
-          </button>
-        </div>
+        {/* Zoom Controls (Flat PDF modes only — 3D FlipBook scales dynamically to screen) */}
+        {!isEpub && viewMode !== 'flipbook' && (
+          <div className="hidden sm:flex items-center gap-0.5 border-r border-current/15 pr-2 mr-1">
+            <button
+              type="button"
+              onClick={zoomOut}
+              className={`p-1.5 rounded-lg transition-colors ${buttonHoverClasses}`}
+              title="Zoom Out"
+              aria-label="Zoom Out"
+            >
+              <ZoomOut className="w-4 h-4" />
+            </button>
+            <span className="text-xs font-mono font-medium px-1.5 min-w-[3rem] text-center">
+              {zoomMode === 'fit-width'
+                ? 'Width'
+                : zoomMode === 'fit-page'
+                  ? 'Page'
+                  : `${Math.round(zoom * 100)}%`}
+            </span>
+            <button
+              type="button"
+              onClick={zoomIn}
+              className={`p-1.5 rounded-lg transition-colors ${buttonHoverClasses}`}
+              title="Zoom In"
+              aria-label="Zoom In"
+            >
+              <ZoomIn className="w-4 h-4" />
+            </button>
+            <button
+              type="button"
+              onClick={() => setZoomMode(zoomMode === 'fit-width' ? 'custom' : 'fit-width')}
+              className={`px-2 py-1 rounded text-[11px] font-medium transition-colors ${
+                zoomMode === 'fit-width' ? activeBtnClasses : buttonHoverClasses
+              }`}
+              title="Fit to Width"
+            >
+              Fit W
+            </button>
+          </div>
+        )}
 
-        {/* View Mode Toggle: Two-Page vs Single vs Continuous */}
+        {/* View Mode Toggle */}
         <div className="flex items-center gap-0.5 border-r border-current/15 pr-2 mr-1">
           <button
             type="button"
@@ -210,17 +214,19 @@ export const PdfReaderHeader: React.FC<PdfReaderHeaderProps> = ({
           >
             <Square className="w-4 h-4" />
           </button>
-          <button
-            type="button"
-            onClick={() => setViewMode('continuous')}
-            className={`p-1.5 rounded-lg transition-colors ${
-              viewMode === 'continuous' ? activeBtnClasses : buttonHoverClasses
-            }`}
-            title="Continuous Scroll Mode"
-            aria-label="Continuous Scroll Mode"
-          >
-            <AlignJustify className="w-4 h-4" />
-          </button>
+          {!isEpub && (
+            <button
+              type="button"
+              onClick={() => setViewMode('continuous')}
+              className={`p-1.5 rounded-lg transition-colors ${
+                viewMode === 'continuous' ? activeBtnClasses : buttonHoverClasses
+              }`}
+              title="Continuous Scroll Mode"
+              aria-label="Continuous Scroll Mode"
+            >
+              <AlignJustify className="w-4 h-4" />
+            </button>
+          )}
           <button
             type="button"
             onClick={() => setViewMode('flipbook')}
@@ -234,29 +240,33 @@ export const PdfReaderHeader: React.FC<PdfReaderHeaderProps> = ({
           </button>
         </div>
 
-        {/* Rotation */}
-        <button
-          type="button"
-          onClick={rotateClockwise}
-          className={`hidden sm:flex p-1.5 rounded-lg transition-colors ${buttonHoverClasses}`}
-          title="Rotate Clockwise"
-          aria-label="Rotate Clockwise"
-        >
-          <RotateCw className="w-4 h-4" />
-        </button>
+        {/* Rotation (Flat PDF modes only) */}
+        {!isEpub && viewMode !== 'flipbook' && (
+          <button
+            type="button"
+            onClick={rotateClockwise}
+            className={`hidden sm:flex p-1.5 rounded-lg transition-colors ${buttonHoverClasses}`}
+            title="Rotate Clockwise"
+            aria-label="Rotate Clockwise"
+          >
+            <RotateCw className="w-4 h-4" />
+          </button>
+        )}
 
-        {/* Thumbnails Toggle */}
-        <button
-          type="button"
-          onClick={onToggleThumbnails}
-          className={`hidden sm:flex p-1.5 rounded-lg transition-colors ${
-            isThumbnailsOpen ? activeBtnClasses : buttonHoverClasses
-          }`}
-          title="Page Thumbnails"
-          aria-label="Page Thumbnails"
-        >
-          <LayoutGrid className="w-4 h-4" />
-        </button>
+        {/* Thumbnails Toggle (PDF only) */}
+        {!isEpub && (
+          <button
+            type="button"
+            onClick={onToggleThumbnails}
+            className={`hidden sm:flex p-1.5 rounded-lg transition-colors ${
+              isThumbnailsOpen ? activeBtnClasses : buttonHoverClasses
+            }`}
+            title="Page Thumbnails"
+            aria-label="Page Thumbnails"
+          >
+            <LayoutGrid className="w-4 h-4" />
+          </button>
+        )}
 
         {/* Outline / TOC Toggle */}
         <button

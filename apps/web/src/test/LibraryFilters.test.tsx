@@ -24,6 +24,14 @@ describe('LibraryFilters', () => {
     fireEvent.click(epubTab);
     expect(handleFilterChange).toHaveBeenCalledWith({ format: BookFormat.EPUB, page: 1 });
 
+    const sortSelect = screen.getByLabelText('Sort books');
+    fireEvent.change(sortSelect, { target: { value: 'lastOpenedAt:desc' } });
+    expect(handleFilterChange).toHaveBeenCalledWith({
+      sortBy: 'lastOpenedAt',
+      sortOrder: 'desc',
+      page: 1,
+    });
+
     const uploadBtn = screen.getByRole('button', { name: /upload book/i });
     fireEvent.click(uploadBtn);
     expect(handleUploadClick).toHaveBeenCalled();

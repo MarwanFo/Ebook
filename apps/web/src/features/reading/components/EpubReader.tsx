@@ -73,8 +73,18 @@ export const EpubReader: React.FC<EpubReaderProps> = ({ bookId, bookTitle, autho
     const handleFullscreenChange = () => {
       setIsFullscreen(Boolean(document.fullscreenElement));
     };
+    const handleEscape = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setIsTocOpen(false);
+        setIsBookmarksOpen(false);
+      }
+    };
     document.addEventListener('fullscreenchange', handleFullscreenChange);
-    return () => document.removeEventListener('fullscreenchange', handleFullscreenChange);
+    window.addEventListener('keydown', handleEscape);
+    return () => {
+      document.removeEventListener('fullscreenchange', handleFullscreenChange);
+      window.removeEventListener('keydown', handleEscape);
+    };
   }, []);
 
   // Compute Outline for Table of Contents Sidebar
@@ -332,7 +342,7 @@ export const EpubReader: React.FC<EpubReaderProps> = ({ bookId, bookTitle, autho
 
   return (
     <div className={`fixed inset-0 flex flex-col overflow-hidden select-none ${canvasBgClass}`}>
-      {/* 1. Top Header Bar (100% Identical to PDF Reader Header) */}
+      {/* 1. Top Header Bar (100% Identical to PDF Reader Header, hiding PDF-only controls) */}
       <PdfReaderHeader
         title={bookTitle}
         author={author}
@@ -354,6 +364,7 @@ export const EpubReader: React.FC<EpubReaderProps> = ({ bookId, bookTitle, autho
         bookmarkCount={bookmarks.length}
         isFullscreen={isFullscreen}
         onToggleFullscreen={handleToggleFullscreen}
+        isEpub={true}
       />
 
       {/* 2. Main Reading Canvas Stage */}
@@ -478,7 +489,7 @@ export const EpubReader: React.FC<EpubReaderProps> = ({ bookId, bookTitle, autho
         bookId={bookId}
         bookTitle={bookTitle}
         currentLocationType={LocationType.EPUB_CFI}
-        currentLocationValue={currentCfi || String(currentPage)}
+        currentLocationValue={isFlipBook ? String(currentPage) : currentCfi || String(currentPage)}
         currentProgressPercentage={progressPercentage}
         currentLabel={currentChapter || `Page ${currentPage} of ${effectiveTotalPages}`}
         onJumpToLocation={handleJumpToLocation}

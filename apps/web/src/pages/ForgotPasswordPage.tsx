@@ -3,7 +3,7 @@ import { ForgotPasswordForm } from '../features/auth/components/ForgotPasswordFo
 
 export const ForgotPasswordPage: React.FC = () => {
   return (
-    <div className="flex-1 flex flex-col w-full h-full min-h-[calc(100vh-4rem)] items-center justify-center p-6 sm:p-12">
+    <div className="flex-1 flex flex-col w-full min-h-screen items-center justify-center p-6 sm:p-12">
       <ForgotPasswordForm />
     </div>
   );

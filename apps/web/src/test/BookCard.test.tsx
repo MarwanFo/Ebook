@@ -29,13 +29,24 @@ describe('BookCard', () => {
     expect(screen.getByText('Reading')).toBeInTheDocument();
   });
 
-  it('triggers onSelect when clicked', () => {
+  it('triggers onSelect for Details and onRead when clicking primary open actions', () => {
     const handleSelect = vi.fn();
+    const handleRead = vi.fn();
     const handleDelete = vi.fn();
 
-    render(<BookCard book={mockBook} onSelect={handleSelect} onDelete={handleDelete} />);
+    render(
+      <BookCard
+        book={mockBook}
+        onSelect={handleSelect}
+        onRead={handleRead}
+        onDelete={handleDelete}
+      />,
+    );
 
     fireEvent.click(screen.getByText('Details →'));
     expect(handleSelect).toHaveBeenCalledWith(mockBook);
+
+    fireEvent.click(screen.getByRole('button', { name: /continue/i }));
+    expect(handleRead).toHaveBeenCalledWith('book-1');
   });
 });

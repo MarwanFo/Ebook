@@ -131,4 +131,29 @@ describe('PdfReaderHeader', () => {
     fireEvent.click(screen.getByLabelText('Bookmarks and Notes'));
     expect(handleToggleBookmarks).toHaveBeenCalledTimes(1);
   });
+
+  it('hides PDF-only zoom, rotate, and thumbnail buttons when rendering EPUB header', () => {
+    render(
+      <MemoryRouter>
+        <PdfReaderHeader
+          title="Dracula"
+          currentPage={1}
+          totalPages={300}
+          onJumpToPage={vi.fn()}
+          isTocOpen={false}
+          onToggleToc={vi.fn()}
+          isThumbnailsOpen={false}
+          onToggleThumbnails={vi.fn()}
+          isFullscreen={false}
+          onToggleFullscreen={vi.fn()}
+          isEpub={true}
+        />
+      </MemoryRouter>,
+    );
+
+    expect(screen.queryByLabelText('Zoom In')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('Rotate Clockwise')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('Page Thumbnails')).not.toBeInTheDocument();
+    expect(screen.getByLabelText('Interactive 3D FlipBook')).toBeInTheDocument();
+  });
 });

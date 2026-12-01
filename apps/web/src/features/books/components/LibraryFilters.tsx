@@ -1,5 +1,5 @@
 import React from 'react';
-import { Compass } from 'lucide-react';
+import { Compass, X } from 'lucide-react';
 import { BookFormat, BookQueryDto, BookStatus } from '@bookflow/shared-types';
 
 interface LibraryFiltersProps {
@@ -9,14 +9,28 @@ interface LibraryFiltersProps {
   onExploreClick?: () => void;
 }
 
+type SortOptionValue = 'createdAt:desc' | 'lastOpenedAt:desc' | 'title:asc' | 'author:asc';
+
 export const LibraryFilters: React.FC<LibraryFiltersProps> = ({
   filters,
   onFilterChange,
   onUploadClick,
   onExploreClick,
 }) => {
+  const currentSort: SortOptionValue = `${filters.sortBy || 'createdAt'}:${
+    filters.sortOrder || 'desc'
+  }` as SortOptionValue;
+
+  const handleSortChange = (val: SortOptionValue) => {
+    const [sortBy, sortOrder] = val.split(':') as [
+      BookQueryDto['sortBy'],
+      BookQueryDto['sortOrder'],
+    ];
+    onFilterChange({ sortBy, sortOrder, page: 1 });
+  };
+
   return (
-    <div className="flex flex-col gap-4 mb-6 md:flex-row md:items-center md:justify-between">
+    <div className="flex flex-col gap-4 mb-6 lg:flex-row lg:items-center lg:justify-between">
       {/* Search Input */}
       <div className="relative flex-1 max-w-md">
         <input
@@ -24,10 +38,10 @@ export const LibraryFilters: React.FC<LibraryFiltersProps> = ({
           placeholder="Search your library by title or author..."
           value={filters.search || ''}
           onChange={(e) => onFilterChange({ search: e.target.value, page: 1 })}
-          className="w-full pl-10 pr-4 py-2 border rounded-lg bg-surface text-text border-border focus:outline-none focus:ring-2 focus:ring-primary focus:border-transparent text-sm"
+          className="w-full pl-10 pr-9 py-2 border rounded-lg bg-surface text-text border-border focus:outline-none focus:ring-2 focus:ring-primary focus:border-transparent text-sm"
         />
         <svg
-          className="w-4 h-4 absolute left-3 top-3 text-text-muted"
+          className="w-4 h-4 absolute left-3 top-3 text-text-muted pointer-events-none"
           fill="none"
           stroke="currentColor"
           viewBox="0 0 24 24"
@@ -39,9 +53,20 @@ export const LibraryFilters: React.FC<LibraryFiltersProps> = ({
             d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"
           />
         </svg>
+        {filters.search && (
+          <button
+            type="button"
+            onClick={() => onFilterChange({ search: '', page: 1 })}
+            aria-label="Clear search"
+            title="Clear search"
+            className="absolute right-2.5 top-2.5 p-0.5 rounded text-text-muted hover:text-text transition-colors"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        )}
       </div>
 
-      <div className="flex flex-wrap items-center gap-3">
+      <div className="flex flex-wrap items-center gap-2.5">
         {/* Format Filter Tabs */}
         <div className="flex border rounded-lg p-1 bg-surface border-border text-xs font-medium">
           <button
@@ -81,6 +106,7 @@ export const LibraryFilters: React.FC<LibraryFiltersProps> = ({
 
         {/* Status Filter */}
         <select
+          aria-label="Filter by reading status"
           value={filters.status || ''}
           onChange={(e) =>
             onFilterChange({
@@ -94,6 +120,19 @@ export const LibraryFilters: React.FC<LibraryFiltersProps> = ({
           <option value={BookStatus.UNREAD}>Unread</option>
           <option value={BookStatus.READING}>Reading</option>
           <option value={BookStatus.COMPLETED}>Completed</option>
+        </select>
+
+        {/* Sort Order */}
+        <select
+          aria-label="Sort books"
+          value={currentSort}
+          onChange={(e) => handleSortChange(e.target.value as SortOptionValue)}
+          className="px-3 py-2 border rounded-lg bg-surface text-text border-border text-xs focus:outline-none focus:ring-2 focus:ring-primary"
+        >
+          <option value="createdAt:desc">Newest Added</option>
+          <option value="lastOpenedAt:desc">Recently Read</option>
+          <option value="title:asc">Title (A–Z)</option>
+          <option value="author:asc">Author (A–Z)</option>
         </select>
 
         {/* Explore Public Catalog Button */}

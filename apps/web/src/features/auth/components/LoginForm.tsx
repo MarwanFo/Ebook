@@ -50,7 +50,7 @@ export const LoginForm: React.FC = () => {
   };
 
   return (
-    <div className="w-full flex-1 grid grid-cols-1 lg:grid-cols-12 bg-surface animate-fade-in min-h-[calc(100vh-4rem)]">
+    <div className="w-full flex-1 grid grid-cols-1 lg:grid-cols-12 bg-surface animate-fade-in min-h-screen">
       {/* Left Editorial Identity Column */}
       <div className="hidden lg:flex lg:col-span-5 bg-surface-muted/60 border-r border-border p-8 lg:p-12 xl:p-16 flex-col justify-between relative overflow-hidden">
         {/* Subtle Decorative Background Ornament */}
@@ -88,6 +88,13 @@ export const LoginForm: React.FC = () => {
       <div className="p-8 sm:p-12 lg:p-16 col-span-1 lg:col-span-7 flex flex-col justify-center items-center bg-surface">
         <div className="w-full max-w-md mx-auto">
           <div className="mb-6">
+            <Link
+              to="/"
+              className="inline-flex items-center gap-2 text-xs font-medium text-text-muted hover:text-primary transition-colors mb-5"
+            >
+              <BookOpen className="w-3.5 h-3.5 text-primary" />
+              <span>← Back to BookFlow</span>
+            </Link>
             <h2 className="text-2xl sm:text-3xl font-bold font-serif tracking-tight text-text">
               Sign In to BookFlow
             </h2>
