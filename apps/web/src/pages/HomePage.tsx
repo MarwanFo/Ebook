@@ -391,7 +391,7 @@ export const HomePage: React.FC = () => {
   ];
 
   return (
-    <div className="space-y-12 animate-fade-in pb-16 p-4 sm:p-6 lg:p-8">
+    <div className="w-full max-w-7xl mx-auto space-y-12 animate-fade-in pb-16 p-4 sm:p-6 lg:p-8">
       {/* Editorial Hero Exhibition */}
       <div className="relative rounded-3xl bg-surface border border-border shadow-xl overflow-hidden p-8 sm:p-14 text-center">
         {/* Subtle Ambient Background Gradients */}

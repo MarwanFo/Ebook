@@ -20,5 +20,6 @@ describe('App Component', () => {
 
     expect(screen.getAllByText('BookFlow')[0]).toBeInTheDocument();
     expect(screen.getByText(/Realistic Ebook Reading/i)).toBeInTheDocument();
+    expect(screen.queryByText('Navigation')).not.toBeInTheDocument();
   });
 });

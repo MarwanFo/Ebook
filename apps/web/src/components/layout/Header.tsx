@@ -28,13 +28,15 @@ export const Header: React.FC = () => {
         {/* Brand Logo, Mobile Menu Toggle & Navigation Links */}
         <div className="flex items-center gap-6">
           <div className="flex items-center gap-3">
-            <button
-              onClick={toggleSidebar}
-              aria-label="Toggle navigation menu"
-              className="p-2 rounded-lg text-ink-600 hover:text-ink-900 hover:bg-paper-200 dark:text-paper-400 dark:hover:text-paper-100 dark:hover:bg-paper-800 sm:hidden transition-colors"
-            >
-              {isSidebarOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
-            </button>
+            {isAuthenticated && (
+              <button
+                onClick={toggleSidebar}
+                aria-label="Toggle navigation menu"
+                className="p-2 rounded-lg text-ink-600 hover:text-ink-900 hover:bg-paper-200 dark:text-paper-400 dark:hover:text-paper-100 dark:hover:bg-paper-800 sm:hidden transition-colors"
+              >
+                {isSidebarOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
+              </button>
+            )}
 
             <Link to="/" className="flex items-center gap-2.5 group">
               <div className="w-10 h-10 rounded-xl bg-brand-500 text-white flex items-center justify-center shadow-sm group-hover:bg-brand-600 transition-all group-hover:scale-105">
@@ -52,7 +54,11 @@ export const Header: React.FC = () => {
           </div>
 
           {/* Navigation Links */}
-          <nav className="hidden sm:flex items-center gap-1">
+          <nav
+            className={
+              isAuthenticated ? 'hidden sm:flex items-center gap-1' : 'flex items-center gap-1'
+            }
+          >
             <Link to="/" className={navLinkClass('/')}>
               {isAuthenticated ? 'Library' : 'Overview'}
             </Link>
