@@ -1,5 +1,6 @@
 {
   "version": 2,
+  "framework": null,
   "buildCommand": "pnpm --filter @bookflow/shared-types build && pnpm run build",
   "outputDirectory": "public",
   "functions": {
