@@ -40,6 +40,12 @@ export const EpubReader: React.FC<EpubReaderProps> = ({ bookId, bookTitle, autho
   const { data: bookmarks = [] } = useBookmarks(bookId);
   const updateProgressMutation = useUpdateProgress(bookId);
 
+  const savedProgressRef = useRef(savedProgress);
+  const hasAppliedInitialProgressRef = useRef(false);
+  useEffect(() => {
+    savedProgressRef.current = savedProgress;
+  }, [savedProgress]);
+
   // Reader Local State
   const [isLoadingBook, setIsLoadingBook] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -135,12 +141,13 @@ export const EpubReader: React.FC<EpubReaderProps> = ({ bookId, bookTitle, autho
         if (pageData?.chapterTitle) {
           setCurrentChapter(pageData.chapterTitle);
         }
-        if (renditionRef.current && pageData?.href) {
+        // Only drive hidden epub.js rendition when not in 3D FlipBook mode
+        if (viewMode !== 'flipbook' && renditionRef.current && pageData?.href) {
           renditionRef.current.display(pageData.href).catch(() => {});
         }
       }
     },
-    [epubPages, totalPages],
+    [epubPages, totalPages, viewMode],
   );
 
   // Handle FlipBook page turn change
@@ -215,42 +222,22 @@ export const EpubReader: React.FC<EpubReaderProps> = ({ bookId, bookTitle, autho
     }
   }, [currentPage, epubPages.length, handleJumpToPage, totalPages, viewMode]);
 
-  // Main EPUB Initialization
+  // Main EPUB Initialization (never re-runs when reading progress saves)
   useEffect(() => {
     let isCancelled = false;
+    hasAppliedInitialProgressRef.current = false;
     setIsLoadingBook(true);
     setLoadError(null);
 
     async function initEpub() {
       try {
-        if (!viewerRef.current) return;
-
-        // Fetch Book Binary
+        // Fetch Book Binary once
         const arrayBuffer = await booksApi.getBookFileArrayBuffer(bookId);
         if (isCancelled) return;
 
         // Initialize EPUB Book
         const book = ePub(arrayBuffer);
         bookRef.current = book;
-
-        // Extract FlipBook pages asynchronously
-        extractEpubPages(book, bookTitle, author)
-          .then((extracted) => {
-            if (!isCancelled && extracted.length > 0) {
-              setEpubPages(extracted);
-              setTotalPages(extracted.length);
-              setIsLoadingBook(false);
-              if (savedProgress?.currentPage && savedProgress.currentPage >= 1) {
-                setCurrentPage(Math.min(extracted.length, savedProgress.currentPage));
-              }
-            }
-          })
-          .catch((err) => {
-            console.warn('FlipBook page extraction error:', err);
-            if (!isCancelled) {
-              setIsLoadingBook(false);
-            }
-          });
 
         // Extract Table of Contents
         book.loaded.navigation.then((nav) => {
@@ -259,26 +246,22 @@ export const EpubReader: React.FC<EpubReaderProps> = ({ bookId, bookTitle, autho
           }
         });
 
-        // Configure Rendition for standard spread fallback
-        const rendition = book.renderTo(viewerRef.current, {
-          width: '100%',
-          height: '100%',
-          spread: 'always',
-          minSpreadWidth: 800,
-          flow: 'paginated',
-        });
-        renditionRef.current = rendition;
+        // Extract FlipBook pages once
+        const extracted = await extractEpubPages(book, bookTitle, author);
+        if (isCancelled) return;
 
-        // Display start target in background
-        const startTarget = savedProgress?.locationValue || undefined;
-        rendition.display(startTarget).catch(() => {});
-
-        // Listen for relocated events
-        rendition.on('relocated', (location: Location) => {
-          if (!isCancelled && location && location.start) {
-            setCurrentCfi(location.start.cfi);
+        if (extracted.length > 0) {
+          setEpubPages(extracted);
+          setTotalPages(extracted.length);
+          const initialSaved = savedProgressRef.current;
+          if (initialSaved?.currentPage && initialSaved.currentPage >= 1) {
+            const clamped = Math.min(extracted.length, initialSaved.currentPage);
+            setCurrentPage(clamped);
+            setProgressPercentage(Math.round((clamped / extracted.length) * 100));
+            hasAppliedInitialProgressRef.current = true;
           }
-        });
+        }
+        setIsLoadingBook(false);
       } catch (err: unknown) {
         if (!isCancelled) {
           const message = err instanceof Error ? err.message : 'Failed to load EPUB document.';
@@ -313,11 +296,47 @@ export const EpubReader: React.FC<EpubReaderProps> = ({ bookId, bookTitle, autho
         bookRef.current = null;
       }
     };
-  }, [author, bookId, bookTitle, savedProgress?.currentPage, savedProgress?.locationValue]);
+  }, [author, bookId, bookTitle]);
 
-  // Synchronize rendition spread when viewMode changes
+  // Apply initial saved progress once if progress finished loading after EPUB extraction
   useEffect(() => {
-    if (renditionRef.current) {
+    if (hasAppliedInitialProgressRef.current || !savedProgress || epubPages.length === 0) {
+      return;
+    }
+    if (savedProgress.currentPage && savedProgress.currentPage >= 1) {
+      const clamped = Math.min(epubPages.length, savedProgress.currentPage);
+      setCurrentPage(clamped);
+      setProgressPercentage(Math.round((clamped / epubPages.length) * 100));
+    }
+    hasAppliedInitialProgressRef.current = true;
+  }, [epubPages.length, savedProgress]);
+
+  // Lazily mount epub.js Rendition ONLY when user switches out of 3D FlipBook mode
+  useEffect(() => {
+    if (viewMode === 'flipbook' || isLoadingBook || !bookRef.current || !viewerRef.current) {
+      return;
+    }
+
+    if (!renditionRef.current) {
+      const rendition = bookRef.current.renderTo(viewerRef.current, {
+        width: '100%',
+        height: '100%',
+        spread: viewMode === 'single-page' ? 'none' : 'always',
+        minSpreadWidth: 800,
+        flow: 'paginated',
+      });
+      renditionRef.current = rendition;
+
+      const activePageHref = epubPages[currentPage - 1]?.href;
+      const startTarget = activePageHref || savedProgressRef.current?.locationValue || undefined;
+      rendition.display(startTarget).catch(() => {});
+
+      rendition.on('relocated', (location: Location) => {
+        if (location && location.start) {
+          setCurrentCfi(location.start.cfi);
+        }
+      });
+    } else {
       try {
         const spreadSetting = viewMode === 'single-page' ? 'none' : 'always';
         (renditionRef.current as unknown as { spread?: (val: string) => void }).spread?.(
@@ -327,7 +346,7 @@ export const EpubReader: React.FC<EpubReaderProps> = ({ bookId, bookTitle, autho
         // safe fallback
       }
     }
-  }, [viewMode]);
+  }, [currentPage, epubPages, isLoadingBook, viewMode]);
 
   const isFlipBook = viewMode === 'flipbook';
   const effectiveTotalPages = totalPages || epubPages.length || 1;

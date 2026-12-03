@@ -1,4 +1,4 @@
-import React, { useRef, useState, useCallback, useEffect } from 'react';
+import React, { useRef, useState, useCallback, useEffect, useMemo } from 'react';
 import HTMLFlipBook from 'react-pageflip';
 import * as pdfjsLib from 'pdfjs-dist';
 import {
@@ -35,6 +35,52 @@ export interface FlipBookViewProps {
 }
 
 /* -------------------------------------------------------------------------- */
+/* Lightweight Active-Page Window Bus (Virtualizes heavy DOM / PDF canvases)  */
+/* -------------------------------------------------------------------------- */
+type PageListener = (activePage: number) => void;
+
+class PageWindowBus {
+  private page: number;
+  private listeners = new Set<PageListener>();
+
+  constructor(initialPage: number) {
+    this.page = initialPage;
+  }
+
+  getPage(): number {
+    return this.page;
+  }
+
+  setPage(nextPage: number): void {
+    if (this.page === nextPage) return;
+    this.page = nextPage;
+    this.listeners.forEach((listener) => listener(nextPage));
+  }
+
+  subscribe(listener: PageListener): () => void {
+    this.listeners.add(listener);
+    return () => {
+      this.listeners.delete(listener);
+    };
+  }
+}
+
+function useIsInWindow(bus: PageWindowBus, pageNumber: number, radius: number): boolean {
+  const [inWindow, setInWindow] = useState(() => Math.abs(pageNumber - bus.getPage()) <= radius);
+
+  useEffect(() => {
+    const sync = (activePage: number) => {
+      const next = Math.abs(pageNumber - activePage) <= radius;
+      setInWindow((prev) => (prev === next ? prev : next));
+    };
+    sync(bus.getPage());
+    return bus.subscribe(sync);
+  }, [bus, pageNumber, radius]);
+
+  return inWindow;
+}
+
+/* -------------------------------------------------------------------------- */
 /* Inside Front Cover (Marbled Endpaper with Ornate "Ex Libris" Bookplate)     */
 /* -------------------------------------------------------------------------- */
 interface InsideCoverProps {
@@ -43,114 +89,108 @@ interface InsideCoverProps {
   theme: 'light' | 'sepia' | 'dark';
 }
 
-const InsideCoverPage = React.forwardRef<HTMLDivElement, InsideCoverProps>((props, ref) => {
-  const { title, author, theme } = props;
-  const cleanTitle = formatBookTitle(title);
+const InsideCoverPage = React.memo(
+  React.forwardRef<HTMLDivElement, InsideCoverProps>((props, ref) => {
+    const { title, author, theme } = props;
+    const cleanTitle = formatBookTitle(title);
 
-  const marbledBg = {
-    light: 'radial-gradient(ellipse at 30% 40%, #e2d3be 0%, #b89c80 45%, #7a5d46 100%)',
-    sepia: 'radial-gradient(ellipse at 30% 40%, #3e2723 0%, #2b1810 50%, #150904 100%)',
-    dark: 'radial-gradient(ellipse at 30% 40%, #24201c 0%, #161412 50%, #0c0b0a 100%)',
-  }[theme];
+    const marbledBg = {
+      light: 'radial-gradient(ellipse at 30% 40%, #e2d3be 0%, #b89c80 45%, #7a5d46 100%)',
+      sepia: 'radial-gradient(ellipse at 30% 40%, #3e2723 0%, #2b1810 50%, #150904 100%)',
+      dark: 'radial-gradient(ellipse at 30% 40%, #24201c 0%, #161412 50%, #0c0b0a 100%)',
+    }[theme];
 
-  return (
-    <div
-      ref={ref}
-      className="group w-full h-full relative flex flex-col items-center justify-center p-6 sm:p-10 overflow-hidden select-none"
-      style={{
-        background: marbledBg,
-        boxShadow: 'inset -24px 0 32px -10px rgba(0,0,0,0.38), inset -2px 0 6px rgba(0,0,0,0.22)',
-      }}
-    >
-      {/* 1. Turkish Ebru / Marbled Comb Pattern Texture Overlay */}
+    return (
       <div
-        className="absolute inset-0 pointer-events-none opacity-25 mix-blend-overlay"
+        ref={ref}
+        className="group w-full h-full relative flex flex-col items-center justify-center p-6 sm:p-10 overflow-hidden select-none"
         style={{
-          backgroundImage: `radial-gradient(circle at 25% 25%, rgba(245,215,160,0.4) 1px, transparent 1px),
-            radial-gradient(circle at 75% 75%, rgba(180,120,80,0.4) 1px, transparent 1px)`,
-          backgroundSize: '16px 16px, 20px 20px',
-        }}
-      />
-
-      {/* 2. Cylindrical Curvature Shadow into Binding Gutter */}
-      <div
-        className="absolute inset-0 pointer-events-none z-20"
-        style={{
-          background:
-            'linear-gradient(to right, rgba(0,0,0,0.15) 0%, transparent 40%, rgba(0,0,0,0.3) 95%, rgba(0,0,0,0.55) 100%)',
-        }}
-      />
-
-      {/* 3. Engraved Antique Parchment "Ex Libris" Bookplate */}
-      <div
-        className="relative z-10 w-full max-w-[340px] sm:max-w-[440px] lg:max-w-[480px] p-6 sm:p-8 rounded-xs shadow-2xl flex flex-col items-center text-center transition-transform duration-300 group-hover:scale-[1.01]"
-        style={{
-          background: 'radial-gradient(ellipse at 50% 50%, #fefcf6 0%, #f6edd9 80%, #ebd7b5 100%)',
-          border: '1px solid rgba(139, 94, 60, 0.45)',
-          boxShadow: '0 14px 28px rgba(0,0,0,0.4), inset 0 0 18px rgba(160, 110, 60, 0.25)',
+          background: marbledBg,
+          boxShadow: 'inset -24px 0 32px -10px rgba(0,0,0,0.38), inset -2px 0 6px rgba(0,0,0,0.22)',
+          contain: 'layout style paint',
         }}
       >
-        {/* Double-line Antique Gilded Border */}
-        <div className="absolute inset-2 border border-amber-900/30 rounded-xs pointer-events-none" />
-        <div className="absolute inset-3 border-2 border-amber-900/20 rounded-xs pointer-events-none" />
+        {/* Cylindrical Curvature Shadow into Binding Gutter */}
+        <div
+          className="absolute inset-0 pointer-events-none z-20"
+          style={{
+            background:
+              'linear-gradient(to right, rgba(0,0,0,0.15) 0%, transparent 40%, rgba(0,0,0,0.3) 95%, rgba(0,0,0,0.55) 100%)',
+          }}
+        />
 
-        {/* Vintage Corner Flourishes */}
-        <span className="absolute top-3.5 left-4 text-amber-900/40 text-xs font-serif select-none">
-          ❧
-        </span>
-        <span className="absolute top-3.5 right-4 text-amber-900/40 text-xs font-serif select-none scale-x-[-1]">
-          ❧
-        </span>
-        <span className="absolute bottom-3.5 left-4 text-amber-900/40 text-xs font-serif select-none scale-y-[-1]">
-          ❧
-        </span>
-        <span className="absolute bottom-3.5 right-4 text-amber-900/40 text-xs font-serif select-none scale-[-1]">
-          ❧
-        </span>
+        {/* Engraved Antique Parchment "Ex Libris" Bookplate */}
+        <div
+          className="relative z-10 w-full max-w-[340px] sm:max-w-[440px] lg:max-w-[480px] p-6 sm:p-8 rounded-xs shadow-2xl flex flex-col items-center text-center transition-transform duration-300 group-hover:scale-[1.01]"
+          style={{
+            background:
+              'radial-gradient(ellipse at 50% 50%, #fefcf6 0%, #f6edd9 80%, #ebd7b5 100%)',
+            border: '1px solid rgba(139, 94, 60, 0.45)',
+            boxShadow: '0 14px 28px rgba(0,0,0,0.4), inset 0 0 18px rgba(160, 110, 60, 0.25)',
+          }}
+        >
+          {/* Double-line Antique Gilded Border */}
+          <div className="absolute inset-2 border border-amber-900/30 rounded-xs pointer-events-none" />
+          <div className="absolute inset-3 border-2 border-amber-900/20 rounded-xs pointer-events-none" />
 
-        {/* Header Ribbon & Crest */}
-        <div className="mb-2 flex items-center justify-center gap-2 text-amber-900/80">
-          <span className="h-px w-8 bg-amber-900/40" />
-          <span className="text-[10px] font-serif uppercase tracking-[0.3em] font-semibold">
-            Ex Libris
+          {/* Vintage Corner Flourishes */}
+          <span className="absolute top-3.5 left-4 text-amber-900/40 text-xs font-serif select-none">
+            ❧
           </span>
-          <span className="h-px w-8 bg-amber-900/40" />
-        </div>
-
-        {/* Classical Library Crest Emblem */}
-        <div className="my-2 p-2.5 rounded-full border border-amber-900/30 bg-amber-900/5 text-amber-950 shadow-inner">
-          <BookOpen className="w-8 h-8" strokeWidth={1.5} />
-        </div>
-
-        <p className="text-[11px] font-serif italic text-amber-950/70 tracking-wide mb-3">
-          From the Private Library Collection
-        </p>
-
-        {/* Book Title */}
-        <h2 className="text-base sm:text-lg font-serif font-bold text-neutral-900 tracking-tight leading-snug line-clamp-3 mb-1 px-2">
-          {cleanTitle}
-        </h2>
-
-        {/* Author Line */}
-        {author && (
-          <p className="text-xs font-serif text-neutral-700 tracking-wider mb-3">
-            by <span className="font-semibold text-neutral-900">{author}</span>
-          </p>
-        )}
-
-        {/* Classical Latin Inscription */}
-        <div className="mt-2 pt-3 border-t border-amber-900/25 w-full flex flex-col items-center">
-          <p className="text-[10px] font-serif italic text-amber-900/70 tracking-wider">
-            « Verba volant, scripta manent »
-          </p>
-          <span className="text-[9px] font-mono uppercase tracking-widest text-amber-950/45 mt-1">
-            BookFlow Edition ❖ Turn page to read ➔
+          <span className="absolute top-3.5 right-4 text-amber-900/40 text-xs font-serif select-none scale-x-[-1]">
+            ❧
           </span>
+          <span className="absolute bottom-3.5 left-4 text-amber-900/40 text-xs font-serif select-none scale-y-[-1]">
+            ❧
+          </span>
+          <span className="absolute bottom-3.5 right-4 text-amber-900/40 text-xs font-serif select-none scale-[-1]">
+            ❧
+          </span>
+
+          {/* Header Ribbon & Crest */}
+          <div className="mb-2 flex items-center justify-center gap-2 text-amber-900/80">
+            <span className="h-px w-8 bg-amber-900/40" />
+            <span className="text-[10px] font-serif uppercase tracking-[0.3em] font-semibold">
+              Ex Libris
+            </span>
+            <span className="h-px w-8 bg-amber-900/40" />
+          </div>
+
+          {/* Classical Library Crest Emblem */}
+          <div className="my-2 p-2.5 rounded-full border border-amber-900/30 bg-amber-900/5 text-amber-950 shadow-inner">
+            <BookOpen className="w-8 h-8" strokeWidth={1.5} />
+          </div>
+
+          <p className="text-[11px] font-serif italic text-amber-950/70 tracking-wide mb-3">
+            From the Private Library Collection
+          </p>
+
+          {/* Book Title */}
+          <h2 className="text-base sm:text-lg font-serif font-bold text-neutral-900 tracking-tight leading-snug line-clamp-3 mb-1 px-2">
+            {cleanTitle}
+          </h2>
+
+          {/* Author Line */}
+          {author && (
+            <p className="text-xs font-serif text-neutral-700 tracking-wider mb-3">
+              by <span className="font-semibold text-neutral-900">{author}</span>
+            </p>
+          )}
+
+          {/* Classical Latin Inscription */}
+          <div className="mt-2 pt-3 border-t border-amber-900/25 w-full flex flex-col items-center">
+            <p className="text-[10px] font-serif italic text-amber-900/70 tracking-wider">
+              « Verba volant, scripta manent »
+            </p>
+            <span className="text-[9px] font-mono uppercase tracking-widest text-amber-950/45 mt-1">
+              BookFlow Edition ❖ Turn page to read ➔
+            </span>
+          </div>
         </div>
       </div>
-    </div>
-  );
-});
+    );
+  }),
+);
 InsideCoverPage.displayName = 'InsideCoverPage';
 
 /* -------------------------------------------------------------------------- */
@@ -161,65 +201,70 @@ interface InsideBackCoverProps {
   theme: 'light' | 'sepia' | 'dark';
 }
 
-const InsideBackCoverPage = React.forwardRef<HTMLDivElement, InsideBackCoverProps>((props, ref) => {
-  const { title, theme } = props;
-  const cleanTitle = formatBookTitle(title);
+const InsideBackCoverPage = React.memo(
+  React.forwardRef<HTMLDivElement, InsideBackCoverProps>((props, ref) => {
+    const { title, theme } = props;
+    const cleanTitle = formatBookTitle(title);
 
-  const marbledBg = {
-    light: 'radial-gradient(ellipse at 70% 40%, #e2d3be 0%, #b89c80 45%, #7a5d46 100%)',
-    sepia: 'radial-gradient(ellipse at 70% 40%, #3e2723 0%, #2b1810 50%, #150904 100%)',
-    dark: 'radial-gradient(ellipse at 70% 40%, #24201c 0%, #161412 50%, #0c0b0a 100%)',
-  }[theme];
+    const marbledBg = {
+      light: 'radial-gradient(ellipse at 70% 40%, #e2d3be 0%, #b89c80 45%, #7a5d46 100%)',
+      sepia: 'radial-gradient(ellipse at 70% 40%, #3e2723 0%, #2b1810 50%, #150904 100%)',
+      dark: 'radial-gradient(ellipse at 70% 40%, #24201c 0%, #161412 50%, #0c0b0a 100%)',
+    }[theme];
 
-  return (
-    <div
-      ref={ref}
-      className="w-full h-full relative flex flex-col items-center justify-center p-6 sm:p-10 overflow-hidden select-none"
-      style={{
-        background: marbledBg,
-        boxShadow: 'inset 24px 0 32px -10px rgba(0,0,0,0.38), inset 2px 0 6px rgba(0,0,0,0.22)',
-      }}
-    >
+    return (
       <div
-        className="absolute inset-0 pointer-events-none z-20"
+        ref={ref}
+        className="w-full h-full relative flex flex-col items-center justify-center p-6 sm:p-10 overflow-hidden select-none"
         style={{
-          background:
-            'linear-gradient(to left, rgba(0,0,0,0.15) 0%, transparent 40%, rgba(0,0,0,0.3) 95%, rgba(0,0,0,0.55) 100%)',
-        }}
-      />
-
-      {/* Colophon Card */}
-      <div
-        className="relative z-10 w-full max-w-[320px] p-6 rounded-xs shadow-xl flex flex-col items-center text-center text-neutral-800"
-        style={{
-          background: 'radial-gradient(ellipse at 50% 50%, #fefcf6 0%, #f6edd9 80%, #ebd7b5 100%)',
-          border: '1px solid rgba(139, 94, 60, 0.45)',
+          background: marbledBg,
+          boxShadow: 'inset 24px 0 32px -10px rgba(0,0,0,0.38), inset 2px 0 6px rgba(0,0,0,0.22)',
+          contain: 'layout style paint',
         }}
       >
-        <div className="absolute inset-1.5 border border-amber-900/20 rounded-xs pointer-events-none" />
-        <span className="text-[10px] font-serif uppercase tracking-[0.3em] text-amber-900/80 mb-2 font-semibold">
-          Finis
-        </span>
-        <p className="text-xs font-serif font-semibold text-neutral-900 mb-1">{cleanTitle}</p>
-        <p className="text-[11px] font-serif italic text-neutral-600 mb-3">
-          End of volume. Rendered with BookFlow 3D Engine.
-        </p>
-        <div className="w-12 h-px bg-amber-900/30 mb-2" />
-        <span className="text-[9px] font-serif text-amber-900/60 uppercase tracking-widest">
-          ❖ All Rights Reserved ❖
-        </span>
+        <div
+          className="absolute inset-0 pointer-events-none z-20"
+          style={{
+            background:
+              'linear-gradient(to left, rgba(0,0,0,0.15) 0%, transparent 40%, rgba(0,0,0,0.3) 95%, rgba(0,0,0,0.55) 100%)',
+          }}
+        />
+
+        {/* Colophon Card */}
+        <div
+          className="relative z-10 w-full max-w-[320px] p-6 rounded-xs shadow-xl flex flex-col items-center text-center text-neutral-800"
+          style={{
+            background:
+              'radial-gradient(ellipse at 50% 50%, #fefcf6 0%, #f6edd9 80%, #ebd7b5 100%)',
+            border: '1px solid rgba(139, 94, 60, 0.45)',
+          }}
+        >
+          <div className="absolute inset-1.5 border border-amber-900/20 rounded-xs pointer-events-none" />
+          <span className="text-[10px] font-serif uppercase tracking-[0.3em] text-amber-900/80 mb-2 font-semibold">
+            Finis
+          </span>
+          <p className="text-xs font-serif font-semibold text-neutral-900 mb-1">{cleanTitle}</p>
+          <p className="text-[11px] font-serif italic text-neutral-600 mb-3">
+            End of volume. Rendered with BookFlow 3D Engine.
+          </p>
+          <div className="w-12 h-px bg-amber-900/30 mb-2" />
+          <span className="text-[9px] font-serif text-amber-900/60 uppercase tracking-widest">
+            ❖ All Rights Reserved ❖
+          </span>
+        </div>
       </div>
-    </div>
-  );
-});
+    );
+  }),
+);
 InsideBackCoverPage.displayName = 'InsideBackCoverPage';
 
 /* -------------------------------------------------------------------------- */
-/* Real PDF Page Component (Renders crisp PDF.js canvas with 3D curvature)    */
+/* Real PDF Page Component (Windowed PDF.js canvas with 3D curvature)         */
 /* -------------------------------------------------------------------------- */
 interface FlipPdfPageProps {
   pageNumber: number;
   pdfDoc: pdfjsLib.PDFDocumentProxy;
+  bus: PageWindowBus;
   theme: 'light' | 'sepia' | 'dark';
   totalPages: number;
   isLeftPage: boolean;
@@ -228,187 +273,204 @@ interface FlipPdfPageProps {
   targetHeight?: number;
 }
 
-const FlipPdfPage = React.forwardRef<HTMLDivElement, FlipPdfPageProps>((props, ref) => {
-  const {
-    pageNumber,
-    pdfDoc,
-    theme,
-    totalPages,
-    isLeftPage,
-    isMobile = false,
-    targetWidth = 600,
-    targetHeight = 850,
-  } = props;
-  const canvasRef = useRef<HTMLCanvasElement | null>(null);
-  const [isRendered, setIsRendered] = useState(false);
-  const [loading, setLoading] = useState(true);
-  const renderTaskRef = useRef<pdfjsLib.RenderTask | null>(null);
+const FlipPdfPage = React.memo(
+  React.forwardRef<HTMLDivElement, FlipPdfPageProps>((props, ref) => {
+    const {
+      pageNumber,
+      pdfDoc,
+      bus,
+      theme,
+      totalPages,
+      isLeftPage,
+      isMobile = false,
+      targetWidth = 600,
+      targetHeight = 850,
+    } = props;
 
-  useEffect(() => {
-    let isCancelled = false;
+    // Only render PDF canvas when within 4 pages of the active spread (max 9 canvases in memory)
+    const isNearActive = useIsInWindow(bus, pageNumber, 4);
+    const canvasRef = useRef<HTMLCanvasElement | null>(null);
+    const [isRendered, setIsRendered] = useState(false);
+    const [loading, setLoading] = useState(true);
+    const renderTaskRef = useRef<pdfjsLib.RenderTask | null>(null);
 
-    const render = async () => {
-      if (!canvasRef.current || !pdfDoc) return;
-      try {
+    useEffect(() => {
+      if (!isNearActive) {
         if (renderTaskRef.current) {
           renderTaskRef.current.cancel();
           renderTaskRef.current = null;
         }
-
-        setLoading(true);
-        const page = await pdfDoc.getPage(pageNumber);
-        if (isCancelled || !canvasRef.current) return;
-
-        // Base unscaled viewport
-        const unscaledViewport = page.getViewport({ scale: 1.0 });
-
-        // High resolution target scaling so PDF text and charts are big and sharp
-        const scaleX = (targetWidth * 1.5) / unscaledViewport.width;
-        const scaleY = (targetHeight * 1.5) / unscaledViewport.height;
-        const fitScale = Math.min(scaleX, scaleY);
-
-        const dpr = Math.min(window.devicePixelRatio || 1, 2);
-        const viewport = page.getViewport({ scale: fitScale * dpr });
-
-        const canvas = canvasRef.current;
-        canvas.width = Math.floor(viewport.width);
-        canvas.height = Math.floor(viewport.height);
-
-        const ctx = canvas.getContext('2d');
-        if (!ctx) return;
-
-        const renderTask = page.render({
-          canvas,
-          canvasContext: ctx,
-          viewport,
-        });
-        renderTaskRef.current = renderTask;
-        await renderTask.promise;
-
-        if (!isCancelled) {
-          setIsRendered(true);
-          setLoading(false);
+        if (canvasRef.current) {
+          canvasRef.current.width = 0;
+          canvasRef.current.height = 0;
         }
-      } catch (err: unknown) {
-        const errorObj = err as { name?: string };
-        if (errorObj?.name !== 'RenderingCancelledException') {
-          console.error(`Page ${pageNumber} render failed:`, err);
-          if (!isCancelled) setLoading(false);
+        setIsRendered(false);
+        return;
+      }
+
+      let isCancelled = false;
+
+      const render = async () => {
+        if (!canvasRef.current || !pdfDoc) return;
+        try {
+          if (renderTaskRef.current) {
+            renderTaskRef.current.cancel();
+            renderTaskRef.current = null;
+          }
+
+          setLoading(true);
+          const page = await pdfDoc.getPage(pageNumber);
+          if (isCancelled || !canvasRef.current) return;
+
+          const unscaledViewport = page.getViewport({ scale: 1.0 });
+          const scaleX = (targetWidth * 1.2) / unscaledViewport.width;
+          const scaleY = (targetHeight * 1.2) / unscaledViewport.height;
+          const fitScale = Math.min(scaleX, scaleY);
+
+          const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+          const viewport = page.getViewport({ scale: fitScale * dpr });
+
+          const canvas = canvasRef.current;
+          canvas.width = Math.floor(viewport.width);
+          canvas.height = Math.floor(viewport.height);
+
+          const ctx = canvas.getContext('2d', { alpha: false });
+          if (!ctx) return;
+
+          const renderTask = page.render({
+            canvas,
+            canvasContext: ctx,
+            viewport,
+          });
+          renderTaskRef.current = renderTask;
+          await renderTask.promise;
+
+          if (!isCancelled) {
+            setIsRendered(true);
+            setLoading(false);
+          }
+        } catch (err: unknown) {
+          const errorObj = err as { name?: string };
+          if (errorObj?.name !== 'RenderingCancelledException') {
+            console.error(`Page ${pageNumber} render failed:`, err);
+            if (!isCancelled) setLoading(false);
+          }
         }
-      }
-    };
+      };
 
-    render();
+      render();
 
-    return () => {
-      isCancelled = true;
-      if (renderTaskRef.current) {
-        renderTaskRef.current.cancel();
-        renderTaskRef.current = null;
-      }
-    };
-  }, [pdfDoc, pageNumber, targetWidth, targetHeight]);
+      return () => {
+        isCancelled = true;
+        if (renderTaskRef.current) {
+          renderTaskRef.current.cancel();
+          renderTaskRef.current = null;
+        }
+      };
+    }, [isNearActive, pdfDoc, pageNumber, targetWidth, targetHeight]);
 
-  const pageBgClass = {
-    light: 'bg-[#faf8f5]',
-    sepia: 'bg-[#fbf7ee]',
-    dark: 'bg-[#1e1c1a]',
-  }[theme];
+    const pageBgClass = {
+      light: 'bg-[#faf8f5]',
+      sepia: 'bg-[#fbf7ee]',
+      dark: 'bg-[#1e1c1a]',
+    }[theme];
 
-  return (
-    <div
-      ref={ref}
-      className={`group w-full h-full ${pageBgClass} relative flex flex-col justify-between overflow-hidden select-none transition-colors duration-200`}
-      style={{
-        boxShadow: isLeftPage
-          ? 'inset -22px 0 30px -10px rgba(0,0,0,0.24), inset -2px 0 6px rgba(0,0,0,0.10)'
-          : 'inset 22px 0 30px -10px rgba(0,0,0,0.24), inset 2px 0 6px rgba(0,0,0,0.10)',
-      }}
-    >
-      {/* 1. Realistic Page Cylindrical Curvature Lighting Overlay */}
-      <div
-        className="absolute inset-0 pointer-events-none z-20"
-        style={{
-          background: isLeftPage
-            ? 'linear-gradient(to right, rgba(0,0,0,0.06) 0%, rgba(255,255,255,0.09) 25%, transparent 60%, rgba(0,0,0,0.22) 95%, rgba(0,0,0,0.45) 100%)'
-            : 'linear-gradient(to left, rgba(0,0,0,0.06) 0%, rgba(255,255,255,0.09) 25%, transparent 60%, rgba(0,0,0,0.22) 95%, rgba(0,0,0,0.45) 100%)',
-        }}
-      />
-
-      {/* 2. Micro Tactile Paper Texture Stippling */}
-      <div
-        className="absolute inset-0 pointer-events-none opacity-20 z-10 mix-blend-multiply"
-        style={{
-          backgroundImage:
-            'radial-gradient(circle at 50% 50%, rgba(0,0,0,0.09) 1px, transparent 1px)',
-          backgroundSize: '4px 4px',
-        }}
-      />
-
-      {/* 3. Outer Fore-edge Paper Trim Shadow & Bevel */}
-      <div
-        className={`absolute top-0 bottom-0 pointer-events-none z-20 ${
-          isLeftPage
-            ? 'left-0 w-2.5 bg-gradient-to-r from-black/12 to-transparent border-r border-black/5'
-            : 'right-0 w-2.5 bg-gradient-to-l from-black/12 to-transparent border-l border-black/5'
-        }`}
-      />
-
-      {/* 4. Interactive Bottom Corner Lift Affordance */}
-      <div
-        className={`opacity-30 group-hover:opacity-90 transition-all duration-300 absolute bottom-0 pointer-events-none z-20 ${
-          isLeftPage ? 'left-0' : 'right-0'
-        }`}
-      >
+    if (!isNearActive) {
+      return (
         <div
-          className={`w-12 h-12 transition-transform duration-300 group-hover:scale-110 ${
-            isLeftPage
-              ? 'bg-gradient-to-tr from-black/30 via-black/10 to-transparent'
-              : 'bg-gradient-to-tl from-black/30 via-black/10 to-transparent'
-          }`}
+          ref={ref}
+          className={`w-full h-full ${pageBgClass} relative overflow-hidden select-none`}
+          style={{ contain: 'strict' }}
+        />
+      );
+    }
+
+    return (
+      <div
+        ref={ref}
+        className={`group w-full h-full ${pageBgClass} relative flex flex-col justify-between overflow-hidden select-none`}
+        style={{
+          contain: 'layout style paint',
+          boxShadow: isLeftPage
+            ? 'inset -22px 0 30px -10px rgba(0,0,0,0.24), inset -2px 0 6px rgba(0,0,0,0.10)'
+            : 'inset 22px 0 30px -10px rgba(0,0,0,0.24), inset 2px 0 6px rgba(0,0,0,0.10)',
+        }}
+      >
+        {/* 1. Realistic Page Cylindrical Curvature Lighting Overlay */}
+        <div
+          className="absolute inset-0 pointer-events-none z-20"
           style={{
-            clipPath: isLeftPage
-              ? 'polygon(0 calc(100% - 28px), 28px 100%, 0 100%)'
-              : 'polygon(100% calc(100% - 28px), calc(100% - 28px) 100%, 100% 100%)',
+            background: isLeftPage
+              ? 'linear-gradient(to right, rgba(0,0,0,0.05) 0%, rgba(255,255,255,0.07) 25%, transparent 60%, rgba(0,0,0,0.20) 95%, rgba(0,0,0,0.42) 100%)'
+              : 'linear-gradient(to left, rgba(0,0,0,0.05) 0%, rgba(255,255,255,0.07) 25%, transparent 60%, rgba(0,0,0,0.20) 95%, rgba(0,0,0,0.42) 100%)',
           }}
         />
-      </div>
 
-      {/* Actual PDF Page Canvas (Scaled large to fill page edge-to-edge, with inner gutter clearance) */}
-      <div
-        className={`flex-1 w-full h-full flex items-center justify-center overflow-hidden relative z-0 ${
-          isMobile ? 'p-1' : isLeftPage ? 'pl-2 pr-4 sm:pr-6 py-0.5' : 'pl-4 sm:pl-6 pr-2 py-0.5'
-        }`}
-      >
-        {loading && !isRendered && (
-          <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 opacity-60">
-            <Loader2 className="w-8 h-8 animate-spin text-amber-600" />
-            <span className="text-xs font-serif italic text-text-muted">
-              Rendering page {pageNumber}...
-            </span>
-          </div>
-        )}
-        <canvas
-          ref={canvasRef}
-          className={`block w-full h-full object-contain transition-opacity duration-300 ${
-            isRendered ? 'opacity-100' : 'opacity-0'
+        {/* 2. Outer Fore-edge Paper Trim Shadow & Bevel */}
+        <div
+          className={`absolute top-0 bottom-0 pointer-events-none z-20 ${
+            isLeftPage
+              ? 'left-0 w-2.5 bg-gradient-to-r from-black/12 to-transparent border-r border-black/5'
+              : 'right-0 w-2.5 bg-gradient-to-l from-black/12 to-transparent border-l border-black/5'
           }`}
         />
-      </div>
 
-      {/* Discreet Physical Page Number Overlay */}
-      <div
-        className={`absolute bottom-2 pointer-events-none z-20 px-4 text-[10px] font-serif tracking-widest opacity-45 select-none ${
-          isLeftPage ? 'left-2 text-left' : 'right-2 text-right'
-        }`}
-      >
-        <span className="font-mono text-neutral-700 dark:text-neutral-300">
-          {isLeftPage ? pageNumber : `${pageNumber} / ${totalPages}`}
-        </span>
+        {/* 3. Interactive Bottom Corner Lift Affordance */}
+        <div
+          className={`opacity-30 group-hover:opacity-90 transition-opacity duration-200 absolute bottom-0 pointer-events-none z-20 ${
+            isLeftPage ? 'left-0' : 'right-0'
+          }`}
+        >
+          <div
+            className={`w-12 h-12 ${
+              isLeftPage
+                ? 'bg-gradient-to-tr from-black/30 via-black/10 to-transparent'
+                : 'bg-gradient-to-tl from-black/30 via-black/10 to-transparent'
+            }`}
+            style={{
+              clipPath: isLeftPage
+                ? 'polygon(0 calc(100% - 28px), 28px 100%, 0 100%)'
+                : 'polygon(100% calc(100% - 28px), calc(100% - 28px) 100%, 100% 100%)',
+            }}
+          />
+        </div>
+
+        {/* Actual PDF Page Canvas */}
+        <div
+          className={`flex-1 w-full h-full flex items-center justify-center overflow-hidden relative z-0 ${
+            isMobile ? 'p-1' : isLeftPage ? 'pl-2 pr-4 sm:pr-6 py-0.5' : 'pl-4 sm:pl-6 pr-2 py-0.5'
+          }`}
+        >
+          {loading && !isRendered && (
+            <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 opacity-60">
+              <Loader2 className="w-8 h-8 animate-spin text-amber-600" />
+              <span className="text-xs font-serif italic text-text-muted">
+                Rendering page {pageNumber}...
+              </span>
+            </div>
+          )}
+          <canvas
+            ref={canvasRef}
+            className={`block w-full h-full object-contain transition-opacity duration-200 ${
+              isRendered ? 'opacity-100' : 'opacity-0'
+            }`}
+          />
+        </div>
+
+        {/* Discreet Physical Page Number Overlay */}
+        <div
+          className={`absolute bottom-2 pointer-events-none z-20 px-4 text-[10px] font-serif tracking-widest opacity-45 select-none ${
+            isLeftPage ? 'left-2 text-left' : 'right-2 text-right'
+          }`}
+        >
+          <span className="font-mono text-neutral-700 dark:text-neutral-300">
+            {isLeftPage ? pageNumber : `${pageNumber} / ${totalPages}`}
+          </span>
+        </div>
       </div>
-    </div>
-  );
-});
+    );
+  }),
+);
 FlipPdfPage.displayName = 'FlipPdfPage';
 
 /* -------------------------------------------------------------------------- */
@@ -419,38 +481,42 @@ interface BlankEndPageProps {
   isLeft?: boolean;
 }
 
-const BlankEndPage = React.forwardRef<HTMLDivElement, BlankEndPageProps>((props, ref) => {
-  const { theme, isLeft = false } = props;
-  const pageBgClass = {
-    light: 'bg-[#faf8f5]',
-    sepia: 'bg-[#fbf7ee]',
-    dark: 'bg-[#1e1c1a]',
-  }[theme];
+const BlankEndPage = React.memo(
+  React.forwardRef<HTMLDivElement, BlankEndPageProps>((props, ref) => {
+    const { theme, isLeft = false } = props;
+    const pageBgClass = {
+      light: 'bg-[#faf8f5]',
+      sepia: 'bg-[#fbf7ee]',
+      dark: 'bg-[#1e1c1a]',
+    }[theme];
 
-  return (
-    <div
-      ref={ref}
-      className={`w-full h-full ${pageBgClass} relative flex items-center justify-center overflow-hidden select-none`}
-      style={{
-        boxShadow: isLeft
-          ? 'inset -20px 0 28px -10px rgba(0,0,0,0.22)'
-          : 'inset 20px 0 28px -10px rgba(0,0,0,0.22)',
-      }}
-    >
-      <div className="opacity-20 flex flex-col items-center gap-2 font-serif text-text-muted">
-        <BookOpen className="w-12 h-12" />
+    return (
+      <div
+        ref={ref}
+        className={`w-full h-full ${pageBgClass} relative flex items-center justify-center overflow-hidden select-none`}
+        style={{
+          contain: 'layout style paint',
+          boxShadow: isLeft
+            ? 'inset -20px 0 28px -10px rgba(0,0,0,0.22)'
+            : 'inset 20px 0 28px -10px rgba(0,0,0,0.22)',
+        }}
+      >
+        <div className="opacity-20 flex flex-col items-center gap-2 font-serif text-text-muted">
+          <BookOpen className="w-12 h-12" />
+        </div>
       </div>
-    </div>
-  );
-});
+    );
+  }),
+);
 BlankEndPage.displayName = 'BlankEndPage';
 
 /* -------------------------------------------------------------------------- */
-/* Soft Flexible Page Component (Fallback when pdfDoc is not present)         */
+/* Soft Flexible Page Component (Windowed EPUB DOM for 60fps FlipBook)        */
 /* -------------------------------------------------------------------------- */
 interface SoftPageProps {
   pageNumber: number;
   total: number;
+  bus: PageWindowBus;
   theme: 'light' | 'sepia' | 'dark';
   content?: string;
   title?: string;
@@ -458,139 +524,146 @@ interface SoftPageProps {
   isLeftPage?: boolean;
 }
 
-const SoftPage = React.forwardRef<HTMLDivElement, SoftPageProps>((props, ref) => {
-  const {
-    pageNumber,
-    total,
-    theme,
-    content,
-    title,
-    chapterTitle,
-    isLeftPage = pageNumber % 2 === 0,
-  } = props;
+const SoftPage = React.memo(
+  React.forwardRef<HTMLDivElement, SoftPageProps>((props, ref) => {
+    const {
+      pageNumber,
+      total,
+      bus,
+      theme,
+      content,
+      title,
+      chapterTitle,
+      isLeftPage = pageNumber % 2 === 0,
+    } = props;
 
-  const pageBgClass = {
-    light: 'bg-[#faf8f5]',
-    sepia: 'bg-[#fbf7ee]',
-    dark: 'bg-[#1e1c1a]',
-  }[theme];
+    // Only mount HTML DOM nodes for pages within ±6 of the active reading page (~13 DOM nodes max)
+    const isNearActive = useIsInWindow(bus, pageNumber, 6);
 
-  const textClass = {
-    light: 'text-neutral-900',
-    sepia: 'text-[#423321]',
-    dark: 'text-[#e7e5e4]',
-  }[theme];
+    const pageBgClass = {
+      light: 'bg-[#faf8f5]',
+      sepia: 'bg-[#fbf7ee]',
+      dark: 'bg-[#1e1c1a]',
+    }[theme];
 
-  return (
-    <div
-      ref={ref}
-      className={`group w-full h-full ${pageBgClass} ${textClass} relative flex flex-col justify-between overflow-hidden select-none transition-colors duration-200`}
-      style={{
-        boxShadow: isLeftPage
-          ? 'inset -22px 0 30px -10px rgba(0,0,0,0.24), inset -2px 0 6px rgba(0,0,0,0.10)'
-          : 'inset 22px 0 30px -10px rgba(0,0,0,0.24), inset 2px 0 6px rgba(0,0,0,0.10)',
-      }}
-    >
-      {/* 1. Realistic Page Cylindrical Curvature Lighting Overlay */}
-      <div
-        className="absolute inset-0 pointer-events-none z-20"
-        style={{
-          background: isLeftPage
-            ? 'linear-gradient(to right, rgba(0,0,0,0.06) 0%, rgba(255,255,255,0.09) 25%, transparent 60%, rgba(0,0,0,0.22) 95%, rgba(0,0,0,0.45) 100%)'
-            : 'linear-gradient(to left, rgba(0,0,0,0.06) 0%, rgba(255,255,255,0.09) 25%, transparent 60%, rgba(0,0,0,0.22) 95%, rgba(0,0,0,0.45) 100%)',
-        }}
-      />
+    const textClass = {
+      light: 'text-neutral-900',
+      sepia: 'text-[#423321]',
+      dark: 'text-[#e7e5e4]',
+    }[theme];
 
-      {/* 2. Micro Tactile Paper Texture Stippling */}
-      <div
-        className="absolute inset-0 pointer-events-none opacity-20 z-10 mix-blend-multiply"
-        style={{
-          backgroundImage:
-            'radial-gradient(circle at 50% 50%, rgba(0,0,0,0.09) 1px, transparent 1px)',
-          backgroundSize: '4px 4px',
-        }}
-      />
-
-      {/* 3. Outer Fore-edge Paper Trim Shadow & Bevel */}
-      <div
-        className={`absolute top-0 bottom-0 pointer-events-none z-20 ${
-          isLeftPage
-            ? 'left-0 w-2.5 bg-gradient-to-r from-black/12 to-transparent border-r border-black/5'
-            : 'right-0 w-2.5 bg-gradient-to-l from-black/12 to-transparent border-l border-black/5'
-        }`}
-      />
-
-      {/* 4. Interactive Bottom Corner Lift Affordance */}
-      <div
-        className={`opacity-30 group-hover:opacity-90 transition-all duration-300 absolute bottom-0 pointer-events-none z-20 ${
-          isLeftPage ? 'left-0' : 'right-0'
-        }`}
-      >
+    if (!isNearActive) {
+      return (
         <div
-          className={`w-12 h-12 transition-transform duration-300 group-hover:scale-110 ${
-            isLeftPage
-              ? 'bg-gradient-to-tr from-black/30 via-black/10 to-transparent'
-              : 'bg-gradient-to-tl from-black/30 via-black/10 to-transparent'
-          }`}
+          ref={ref}
+          className={`w-full h-full ${pageBgClass} relative overflow-hidden select-none`}
+          style={{ contain: 'strict' }}
+        />
+      );
+    }
+
+    return (
+      <div
+        ref={ref}
+        className={`group w-full h-full ${pageBgClass} ${textClass} relative flex flex-col justify-between overflow-hidden select-none`}
+        style={{
+          contain: 'layout style paint',
+          boxShadow: isLeftPage
+            ? 'inset -22px 0 30px -10px rgba(0,0,0,0.24), inset -2px 0 6px rgba(0,0,0,0.10)'
+            : 'inset 22px 0 30px -10px rgba(0,0,0,0.24), inset 2px 0 6px rgba(0,0,0,0.10)',
+        }}
+      >
+        {/* 1. Realistic Page Cylindrical Curvature Lighting Overlay */}
+        <div
+          className="absolute inset-0 pointer-events-none z-20"
           style={{
-            clipPath: isLeftPage
-              ? 'polygon(0 calc(100% - 28px), 28px 100%, 0 100%)'
-              : 'polygon(100% calc(100% - 28px), calc(100% - 28px) 100%, 100% 100%)',
+            background: isLeftPage
+              ? 'linear-gradient(to right, rgba(0,0,0,0.05) 0%, rgba(255,255,255,0.07) 25%, transparent 60%, rgba(0,0,0,0.20) 95%, rgba(0,0,0,0.42) 100%)'
+              : 'linear-gradient(to left, rgba(0,0,0,0.05) 0%, rgba(255,255,255,0.07) 25%, transparent 60%, rgba(0,0,0,0.20) 95%, rgba(0,0,0,0.42) 100%)',
           }}
         />
-      </div>
 
-      {/* Running Book Header */}
-      <div
-        className={`flex items-center justify-between text-[10px] sm:text-[11px] uppercase font-serif tracking-widest opacity-60 pt-3 pb-2 border-b border-current/10 relative z-10 ${
-          isLeftPage ? 'pl-8 pr-4' : 'pl-4 pr-8'
-        }`}
-      >
-        <span>{isLeftPage ? title || 'BookFlow' : ''}</span>
-        <span className="truncate max-w-[200px]">
-          {!isLeftPage ? chapterTitle || `Page ${pageNumber}` : ''}
-        </span>
-      </div>
+        {/* 2. Outer Fore-edge Paper Trim Shadow & Bevel */}
+        <div
+          className={`absolute top-0 bottom-0 pointer-events-none z-20 ${
+            isLeftPage
+              ? 'left-0 w-2.5 bg-gradient-to-r from-black/12 to-transparent border-r border-black/5'
+              : 'right-0 w-2.5 bg-gradient-to-l from-black/12 to-transparent border-l border-black/5'
+          }`}
+        />
 
-      {/* Page Body Content */}
-      <div
-        className={`flex-1 my-2 flex flex-col justify-start overflow-hidden relative z-10 ${
-          isLeftPage ? 'pl-8 pr-5 sm:pr-8' : 'pl-5 sm:pl-8 pr-8'
-        }`}
-      >
-        {content ? (
+        {/* 3. Interactive Bottom Corner Lift Affordance */}
+        <div
+          className={`opacity-30 group-hover:opacity-90 transition-opacity duration-200 absolute bottom-0 pointer-events-none z-20 ${
+            isLeftPage ? 'left-0' : 'right-0'
+          }`}
+        >
           <div
-            className="prose prose-xs sm:prose-sm md:prose-base font-serif leading-relaxed text-justify overflow-hidden max-h-full select-text [&_p]:mb-2.5 [&_p]:leading-relaxed [&_p]:text-justify [&_h1]:text-lg [&_h1]:font-bold [&_h1]:text-center [&_h1]:my-2 [&_h2]:text-base [&_h2]:font-bold [&_h2]:text-center [&_h2]:my-2 [&_h3]:text-sm [&_h3]:font-semibold [&_h3]:text-center [&_table]:w-full [&_table]:my-2"
+            className={`w-12 h-12 ${
+              isLeftPage
+                ? 'bg-gradient-to-tr from-black/30 via-black/10 to-transparent'
+                : 'bg-gradient-to-tl from-black/30 via-black/10 to-transparent'
+            }`}
             style={{
-              textIndent: '1.25em',
+              clipPath: isLeftPage
+                ? 'polygon(0 calc(100% - 28px), 28px 100%, 0 100%)'
+                : 'polygon(100% calc(100% - 28px), calc(100% - 28px) 100%, 100% 100%)',
             }}
-            dangerouslySetInnerHTML={{ __html: content }}
           />
-        ) : (
-          <div className="flex flex-col items-center justify-center opacity-40 font-serif space-y-3 m-auto">
-            <BookOpen className="w-10 h-10" />
-            <span className="text-sm italic">Page {pageNumber}</span>
-          </div>
-        )}
-      </div>
+        </div>
 
-      {/* Footer Page Number */}
-      <div
-        className={`flex items-center text-[10px] sm:text-xs font-serif opacity-60 pb-3 pt-2 border-t border-current/10 relative z-10 ${
-          isLeftPage ? 'pl-8 pr-4' : 'pl-4 pr-8'
-        }`}
-      >
-        {isLeftPage ? (
-          <span className="font-mono">{pageNumber}</span>
-        ) : (
-          <span className="ml-auto font-mono">
-            {pageNumber} of {total}
+        {/* Running Book Header */}
+        <div
+          className={`flex items-center justify-between text-[10px] sm:text-[11px] uppercase font-serif tracking-widest opacity-60 pt-3 pb-2 border-b border-current/10 relative z-10 ${
+            isLeftPage ? 'pl-8 pr-4' : 'pl-4 pr-8'
+          }`}
+        >
+          <span>{isLeftPage ? title || 'BookFlow' : ''}</span>
+          <span className="truncate max-w-[200px]">
+            {!isLeftPage ? chapterTitle || `Page ${pageNumber}` : ''}
           </span>
-        )}
+        </div>
+
+        {/* Page Body Content */}
+        <div
+          className={`flex-1 my-2 flex flex-col justify-start overflow-hidden relative z-10 ${
+            isLeftPage ? 'pl-8 pr-5 sm:pr-8' : 'pl-5 sm:pl-8 pr-8'
+          }`}
+        >
+          {content ? (
+            <div
+              className="prose prose-xs sm:prose-sm md:prose-base font-serif leading-relaxed text-justify overflow-hidden max-h-full select-text [&_p]:mb-2.5 [&_p]:leading-relaxed [&_p]:text-justify [&_h1]:text-lg [&_h1]:font-bold [&_h1]:text-center [&_h1]:my-2 [&_h2]:text-base [&_h2]:font-bold [&_h2]:text-center [&_h2]:my-2 [&_h3]:text-sm [&_h3]:font-semibold [&_h3]:text-center [&_table]:w-full [&_table]:my-2"
+              style={{
+                textIndent: '1.25em',
+              }}
+              dangerouslySetInnerHTML={{ __html: content }}
+            />
+          ) : (
+            <div className="flex flex-col items-center justify-center opacity-40 font-serif space-y-3 m-auto">
+              <BookOpen className="w-10 h-10" />
+              <span className="text-sm italic">Page {pageNumber}</span>
+            </div>
+          )}
+        </div>
+
+        {/* Footer Page Number */}
+        <div
+          className={`flex items-center text-[10px] sm:text-xs font-serif opacity-60 pb-3 pt-2 border-t border-current/10 relative z-10 ${
+            isLeftPage ? 'pl-8 pr-4' : 'pl-4 pr-8'
+          }`}
+        >
+          {isLeftPage ? (
+            <span className="font-mono">{pageNumber}</span>
+          ) : (
+            <span className="ml-auto font-mono">
+              {pageNumber} of {total}
+            </span>
+          )}
+        </div>
       </div>
-    </div>
-  );
-});
+    );
+  }),
+);
 SoftPage.displayName = 'SoftPage';
 
 /* -------------------------------------------------------------------------- */
@@ -619,11 +692,19 @@ export const FlipBookView: React.FC<FlipBookViewProps> = ({
 }) => {
   const stageRef = useRef<HTMLDivElement>(null);
   const flipBookRef = useRef<FlipBookRefInstance | null>(null);
+  const audioCtxRef = useRef<AudioContext | null>(null);
+  const pageBusRef = useRef<PageWindowBus>(new PageWindowBus(currentPage));
+
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [soundEnabled, setSoundEnabled] = useState(true);
   const [showRibbon, setShowRibbon] = useState(true);
   const [deskMode, setDeskMode] = useState<'mahogany' | 'midnight' | 'oak' | 'minimal'>('mahogany');
   const cleanTitle = formatBookTitle(title);
+
+  // Notify windowed page subscribers immediately when currentPage changes
+  useEffect(() => {
+    pageBusRef.current.setPage(currentPage);
+  }, [currentPage]);
 
   // Responsive device orientation mode (< 768px = mobile single page, >= 768px = desktop two-page spread)
   const [isMobile, setIsMobile] = useState(() => {
@@ -646,7 +727,6 @@ export const FlipBookView: React.FC<FlipBookViewProps> = ({
         const vp = firstPage.getViewport({ scale: 1.0 });
         if (vp.width && vp.height) {
           const detected = vp.width / vp.height;
-          // Clamp between 0.60 (narrow pocket) and 0.85 (wide US Letter)
           const safe = Math.min(0.85, Math.max(0.6, detected));
           setAspectRatio(safe);
         }
@@ -657,20 +737,25 @@ export const FlipBookView: React.FC<FlipBookViewProps> = ({
     };
   }, [pdfDoc]);
 
-  // Dynamic responsive book dimensions to fill available reading stage
+  // Dynamic responsive book dimensions to fill available reading stage (debounced to avoid remount jitter)
   const [bookDimensions, setBookDimensions] = useState({ width: 500, height: 710 });
 
   useEffect(() => {
     if (!stageRef.current) return;
+    let resizeTimer: ReturnType<typeof setTimeout> | null = null;
 
     const computeSize = () => {
       if (!stageRef.current) return;
       const rect = stageRef.current.getBoundingClientRect();
+      if (rect.width === 0 || rect.height === 0) return;
+
       const isMob = rect.width < 768;
-      setIsMobile(isMob);
+      setIsMobile((prev) => (prev === isMob ? prev : isMob));
+
+      let nextW: number;
+      let nextH: number;
 
       if (isMob) {
-        // Mobile Single Page: fill the mobile stage cleanly (minimal gutters)
         const availW = Math.max(260, rect.width - 16);
         const availH = Math.max(340, rect.height - 24);
 
@@ -682,28 +767,20 @@ export const FlipBookView: React.FC<FlipBookViewProps> = ({
           pageW = Math.round(pageH * aspectRatio);
         }
 
-        setBookDimensions({
-          width: Math.min(800, Math.max(240, Math.round(pageW))),
-          height: Math.min(1200, Math.max(320, Math.round(pageH))),
-        });
+        nextW = Math.min(800, Math.max(240, Math.round(pageW)));
+        nextH = Math.min(1200, Math.max(320, Math.round(pageH)));
       } else {
-        // Desktop / Tablet Two-Page Spread: maximized to take virtually the entire screen (95-98%)
-        // Ultra-slim gutters for drop-shadow and aesthetic casing
         const availW = Math.max(600, rect.width - 24);
         const availH = Math.max(360, rect.height - 18);
 
         let pageH = availH;
         let pageW = Math.round(pageH * aspectRatio);
 
-        // If the natural two-page spread exceeds availW, scale height down so spread fits cleanly
         if (pageW * 2 > availW) {
           pageW = Math.floor(availW / 2);
           pageH = Math.round(pageW / aspectRatio);
         }
 
-        // On widescreen displays where width is abundant (availW > pageW * 2),
-        // allow pageW to expand into the available width (up to availW / 2, capped at pageH * 0.95)
-        // so the open book takes up almost the entire screen width instead of leaving massive empty desk gutters
         if (pageW * 2 < availW) {
           const maxComfortablePageW = Math.round(pageH * 0.95);
           const maxAvailablePageW = Math.floor(availW / 2);
@@ -715,32 +792,58 @@ export const FlipBookView: React.FC<FlipBookViewProps> = ({
           pageW = Math.round(pageH * aspectRatio);
         }
 
-        setBookDimensions({
-          width: Math.min(1400, Math.max(260, Math.round(pageW))),
-          height: Math.min(1800, Math.max(340, Math.round(pageH))),
-        });
+        nextW = Math.min(1400, Math.max(260, Math.round(pageW)));
+        nextH = Math.min(1800, Math.max(340, Math.round(pageH)));
       }
+
+      setBookDimensions((prev) => {
+        if (Math.abs(prev.width - nextW) < 6 && Math.abs(prev.height - nextH) < 6) {
+          return prev;
+        }
+        return { width: nextW, height: nextH };
+      });
     };
 
     computeSize();
-    const observer = new ResizeObserver(computeSize);
+    const observer = new ResizeObserver(() => {
+      if (resizeTimer) clearTimeout(resizeTimer);
+      resizeTimer = setTimeout(computeSize, 80);
+    });
     observer.observe(stageRef.current);
-    return () => observer.disconnect();
+    return () => {
+      if (resizeTimer) clearTimeout(resizeTimer);
+      observer.disconnect();
+    };
   }, [aspectRatio]);
 
-  // Multi-frequency paper whoosh & settling sound synthesis
+  // Clean up cached AudioContext on unmount
+  useEffect(() => {
+    return () => {
+      if (audioCtxRef.current && audioCtxRef.current.state !== 'closed') {
+        audioCtxRef.current.close().catch(() => {});
+        audioCtxRef.current = null;
+      }
+    };
+  }, []);
+
+  // Multi-frequency paper whoosh & settling sound synthesis (reusing a single AudioContext)
   const playPageTurnSound = useCallback(() => {
     if (!soundEnabled) return;
     try {
       const AudioCtxClass =
         window.AudioContext ||
         (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
-      const audioCtx = new AudioCtxClass();
+      if (!AudioCtxClass) return;
 
-      // Pitch variation factor (+/- 8%) so no two page flips sound identical
+      if (!audioCtxRef.current || audioCtxRef.current.state === 'closed') {
+        audioCtxRef.current = new AudioCtxClass();
+      }
+      const audioCtx = audioCtxRef.current;
+      if (audioCtx.state === 'suspended') {
+        audioCtx.resume().catch(() => {});
+      }
+
       const pitchFactor = 0.92 + Math.random() * 0.16;
-
-      // 1. Friction noise buffer (bandpass paper whoosh)
       const duration = 0.17;
       const bufferSize = Math.floor(audioCtx.sampleRate * duration);
       const buffer = audioCtx.createBuffer(1, bufferSize, audioCtx.sampleRate);
@@ -772,7 +875,6 @@ export const FlipBookView: React.FC<FlipBookViewProps> = ({
       gain.connect(audioCtx.destination);
       noise.start();
 
-      // 2. Paper settling click / low-frequency resonance
       const snapOsc = audioCtx.createOscillator();
       const snapGain = audioCtx.createGain();
       snapOsc.type = 'sine';
@@ -792,19 +894,13 @@ export const FlipBookView: React.FC<FlipBookViewProps> = ({
   const handleFlip = useCallback(
     (e: { data: number }) => {
       playPageTurnSound();
-      if (onPageChange) {
-        if (isMobile) {
-          // In mobile single-page mode: e.data is the 0-based page index
-          const page = Math.max(1, Math.min(totalPages, e.data));
-          onPageChange(page);
-        } else {
-          // In desktop 2-page spread mode: e.data is the 0-based index of the turned page.
-          // Spread 0 (indices 0 & 1): active reading page is 1.
-          // Spread 1 (indices 2 & 3): active reading page is 2.
-          const activePdfPage = Math.max(1, Math.min(totalPages, e.data <= 1 ? 1 : e.data));
-          onPageChange(activePdfPage);
-        }
-      }
+      const activePage = isMobile
+        ? Math.max(1, Math.min(totalPages, e.data))
+        : Math.max(1, Math.min(totalPages, e.data <= 1 ? 1 : e.data));
+
+      // Update window immediately BEFORE notifying parent so incoming pages render right away
+      pageBusRef.current.setPage(activePage);
+      onPageChange?.(activePage);
     },
     [isMobile, onPageChange, playPageTurnSound, totalPages],
   );
@@ -941,97 +1037,110 @@ export const FlipBookView: React.FC<FlipBookViewProps> = ({
   const leftStackWidth = Math.max(3, Math.min(18, Math.round(3 + readingProgress * 15)));
   const rightStackWidth = Math.max(3, Math.min(18, Math.round(18 - readingProgress * 15)));
 
-  // Construct strictly valid React elements (react-pageflip crashes if null/false/undefined is passed to cloneElement)
-  const bookElements: React.ReactElement[] = [];
+  // Memoize page elements so flipping pages NEVER triggers react-pageflip's updateFromHtml rebuild!
+  const bookElements = useMemo(() => {
+    const bus = pageBusRef.current;
+    const elements: React.ReactElement[] = [];
 
-  // Element 0: Inside Front Cover (Marbled Endpaper with Ex Libris bookplate)
-  bookElements.push(
-    <InsideCoverPage key="inside-front-cover" title={cleanTitle} author={author} theme={theme} />,
-  );
-
-  // Elements 1..N: Real PDF Pages
-  // Physical Book Rule: Page 1 is on the RIGHT (Recto), Page 2 on the LEFT (Verso)...
-  // So isLeftPage is TRUE when pageNum is EVEN (2, 4, 6...), and FALSE when pageNum is ODD (1, 3, 5...)
-  if (pdfDoc) {
-    for (let i = 0; i < totalPages; i++) {
-      const pageNum = i + 1;
-      const isLeft = pageNum % 2 === 0;
-      bookElements.push(
-        <FlipPdfPage
-          key={`pdf-page-${pageNum}`}
-          pageNumber={pageNum}
-          pdfDoc={pdfDoc}
-          theme={theme}
-          totalPages={totalPages}
-          isLeftPage={isLeft}
-          isMobile={isMobile}
-          targetWidth={bookDimensions.width}
-          targetHeight={bookDimensions.height}
-        />,
-      );
-    }
-  } else if (pages.length > 0) {
-    for (const p of pages) {
-      const isLeft = p.pageNumber % 2 === 0;
-      bookElements.push(
-        <SoftPage
-          key={`soft-page-${p.pageNumber}`}
-          pageNumber={p.pageNumber}
-          total={totalPages}
-          theme={theme}
-          content={p.content}
-          title={cleanTitle}
-          chapterTitle={p.chapterTitle}
-          isLeftPage={isLeft}
-        />,
-      );
-    }
-  } else {
-    for (let i = 0; i < totalPages; i++) {
-      const pageNum = i + 1;
-      const isLeft = pageNum % 2 === 0;
-      bookElements.push(
-        <SoftPage
-          key={`empty-page-${pageNum}`}
-          pageNumber={pageNum}
-          total={totalPages}
-          theme={theme}
-          title={cleanTitle}
-          isLeftPage={isLeft}
-        />,
-      );
-    }
-  }
-
-  // Inside Back Cover to balance two-page spreads
-  if (bookElements.length % 2 !== 0) {
-    bookElements.push(
-      <InsideBackCoverPage key="inside-back-cover" title={cleanTitle} theme={theme} />,
+    elements.push(
+      <InsideCoverPage key="inside-front-cover" title={cleanTitle} author={author} theme={theme} />,
     );
-  } else {
-    bookElements.push(<BlankEndPage key="blank-end-leaf" theme={theme} isLeft={true} />);
-    bookElements.push(
-      <InsideBackCoverPage key="inside-back-cover" title={cleanTitle} theme={theme} />,
-    );
-  }
+
+    if (pdfDoc) {
+      for (let i = 0; i < totalPages; i++) {
+        const pageNum = i + 1;
+        const isLeft = pageNum % 2 === 0;
+        elements.push(
+          <FlipPdfPage
+            key={`pdf-page-${pageNum}`}
+            pageNumber={pageNum}
+            pdfDoc={pdfDoc}
+            bus={bus}
+            theme={theme}
+            totalPages={totalPages}
+            isLeftPage={isLeft}
+            isMobile={isMobile}
+            targetWidth={bookDimensions.width}
+            targetHeight={bookDimensions.height}
+          />,
+        );
+      }
+    } else if (pages.length > 0) {
+      for (const p of pages) {
+        const isLeft = p.pageNumber % 2 === 0;
+        elements.push(
+          <SoftPage
+            key={`soft-page-${p.pageNumber}`}
+            pageNumber={p.pageNumber}
+            total={totalPages}
+            bus={bus}
+            theme={theme}
+            content={p.content}
+            title={cleanTitle}
+            chapterTitle={p.chapterTitle}
+            isLeftPage={isLeft}
+          />,
+        );
+      }
+    } else {
+      for (let i = 0; i < totalPages; i++) {
+        const pageNum = i + 1;
+        const isLeft = pageNum % 2 === 0;
+        elements.push(
+          <SoftPage
+            key={`empty-page-${pageNum}`}
+            pageNumber={pageNum}
+            total={totalPages}
+            bus={bus}
+            theme={theme}
+            title={cleanTitle}
+            isLeftPage={isLeft}
+          />,
+        );
+      }
+    }
+
+    if (elements.length % 2 !== 0) {
+      elements.push(
+        <InsideBackCoverPage key="inside-back-cover" title={cleanTitle} theme={theme} />,
+      );
+    } else {
+      elements.push(<BlankEndPage key="blank-end-leaf" theme={theme} isLeft={true} />);
+      elements.push(
+        <InsideBackCoverPage key="inside-back-cover" title={cleanTitle} theme={theme} />,
+      );
+    }
+
+    return elements;
+  }, [
+    author,
+    bookDimensions.height,
+    bookDimensions.width,
+    cleanTitle,
+    isMobile,
+    pages,
+    pdfDoc,
+    theme,
+    totalPages,
+  ]);
 
   const activeDesk = deskThemes[deskMode];
 
   return (
     <div
       ref={stageRef}
-      className={`relative w-full h-full flex items-center justify-center p-0 overflow-hidden select-none transition-colors duration-500 ${activeDesk.bg}`}
+      className={`relative w-full h-full flex items-center justify-center p-0 overflow-hidden select-none transition-colors duration-300 ${activeDesk.bg}`}
     >
       {/* Ambient Reading Lamp Vignette Lighting over the Desk */}
       <div
-        className="absolute inset-0 pointer-events-none z-0 transition-opacity duration-500"
+        className="absolute inset-0 pointer-events-none z-0"
         style={{
           backgroundImage: activeDesk.vignette,
         }}
       />
 
       {/* Top Floating Mini-Bar (Ambiance, Ribbon, Sound, Fullscreen) */}
-      <div className="absolute top-2.5 right-4 z-40 flex items-center gap-1.5 bg-black/65 backdrop-blur-md px-3.5 py-1 rounded-full border border-white/10 text-amber-100 shadow-2xl">
+      <div className="absolute top-2.5 right-4 z-40 flex items-center gap-1.5 bg-black/80 px-3.5 py-1 rounded-full border border-white/10 text-amber-100 shadow-xl">
         <button
           type="button"
           onClick={cycleDeskMode}
@@ -1085,7 +1194,7 @@ export const FlipBookView: React.FC<FlipBookViewProps> = ({
       <button
         type="button"
         onClick={flipPrev}
-        className="hidden md:flex absolute left-2 sm:left-4 top-1/2 -translate-y-1/2 z-40 p-2.5 sm:p-3 rounded-full bg-black/65 hover:bg-black/90 text-amber-200 border border-amber-400/40 backdrop-blur-md shadow-2xl transition-all hover:scale-110 active:scale-95 cursor-pointer"
+        className="hidden md:flex absolute left-2 sm:left-4 top-1/2 -translate-y-1/2 z-40 p-2.5 sm:p-3 rounded-full bg-black/75 hover:bg-black/95 text-amber-200 border border-amber-400/40 shadow-xl transition-transform hover:scale-110 active:scale-95 cursor-pointer"
         title="Previous Page (or click/drag left page)"
         aria-label="Previous Page"
       >
@@ -1096,7 +1205,7 @@ export const FlipBookView: React.FC<FlipBookViewProps> = ({
       <button
         type="button"
         onClick={flipNext}
-        className="hidden md:flex absolute right-2 sm:right-4 top-1/2 -translate-y-1/2 z-40 p-2.5 sm:p-3 rounded-full bg-black/65 hover:bg-black/90 text-amber-200 border border-amber-400/40 backdrop-blur-md shadow-2xl transition-all hover:scale-110 active:scale-95 cursor-pointer"
+        className="hidden md:flex absolute right-2 sm:right-4 top-1/2 -translate-y-1/2 z-40 p-2.5 sm:p-3 rounded-full bg-black/75 hover:bg-black/95 text-amber-200 border border-amber-400/40 shadow-xl transition-transform hover:scale-110 active:scale-95 cursor-pointer"
         title="Next Page (or click/drag right page)"
         aria-label="Next Page"
       >
@@ -1104,16 +1213,10 @@ export const FlipBookView: React.FC<FlipBookViewProps> = ({
       </button>
 
       {/* 3D Realistic Open Book Structure (Boards, paper stack depth, and desk shadow) */}
-      <div
-        className="relative flex items-center justify-center transition-all duration-300 z-10"
-        style={{
-          filter:
-            'drop-shadow(0 32px 48px rgba(0, 0, 0, 0.6)) drop-shadow(0 14px 20px rgba(0, 0, 0, 0.4))',
-        }}
-      >
+      <div className="relative flex items-center justify-center z-10">
         {/* 1. Outer Hardcover Casing Boards */}
         <div
-          className="absolute pointer-events-none z-0 rounded-lg border border-amber-950/70 transition-all duration-300"
+          className="absolute pointer-events-none z-0 rounded-lg border border-amber-950/70"
           style={{
             top: isMobile ? '-6px' : '-8px',
             bottom: isMobile ? '-6px' : '-8px',
@@ -1122,7 +1225,7 @@ export const FlipBookView: React.FC<FlipBookViewProps> = ({
             background:
               'linear-gradient(135deg, #2b180d 0%, #3d2415 35%, #221208 70%, #150a04 100%)',
             boxShadow:
-              'inset 0 1px 2px rgba(255,255,255,0.18), inset 0 -3px 6px rgba(0,0,0,0.9), 0 16px 36px rgba(0,0,0,0.7)',
+              'inset 0 1px 2px rgba(255,255,255,0.18), inset 0 -3px 6px rgba(0,0,0,0.9), 0 28px 55px rgba(0,0,0,0.75)',
           }}
         >
           {/* Subtle Gilded Blind-Stamp Border on Leather Casing */}
@@ -1138,7 +1241,7 @@ export const FlipBookView: React.FC<FlipBookViewProps> = ({
         {/* 2. Left Page-Block Depth (Layered paper edge leaves on left, desktop spread only) */}
         {!isMobile && (
           <div
-            className="absolute top-1.5 bottom-1.5 pointer-events-none z-0 rounded-l-xs transition-all duration-300"
+            className="absolute top-1.5 bottom-1.5 pointer-events-none z-0 rounded-l-xs"
             style={{
               left: `-${leftStackWidth}px`,
               width: `${leftStackWidth}px`,
@@ -1152,7 +1255,7 @@ export const FlipBookView: React.FC<FlipBookViewProps> = ({
         {/* 3. Right Page-Block Depth (Layered paper edge leaves on right, desktop spread only) */}
         {!isMobile && (
           <div
-            className="absolute top-1.5 bottom-1.5 pointer-events-none z-0 rounded-r-xs transition-all duration-300"
+            className="absolute top-1.5 bottom-1.5 pointer-events-none z-0 rounded-r-xs"
             style={{
               right: `-${rightStackWidth}px`,
               width: `${rightStackWidth}px`,
@@ -1173,7 +1276,7 @@ export const FlipBookView: React.FC<FlipBookViewProps> = ({
           }}
         />
 
-        {/* 5. Top Woven Silk Endband / Headband (Red & Gold striped binding cloth, desktop spread only) */}
+        {/* 5. Top Woven Silk Endband / Headband */}
         {!isMobile && (
           <div
             className="absolute -top-1.5 left-1/2 -translate-x-1/2 w-10 h-2.5 rounded-t-xs pointer-events-none z-30"
@@ -1185,7 +1288,7 @@ export const FlipBookView: React.FC<FlipBookViewProps> = ({
           />
         )}
 
-        {/* 6. Bottom Woven Silk Endband / Tailband (Red & Gold striped binding cloth, desktop spread only) */}
+        {/* 6. Bottom Woven Silk Endband / Tailband */}
         {!isMobile && (
           <div
             className="absolute -bottom-1.5 left-1/2 -translate-x-1/2 w-10 h-2.5 rounded-b-xs pointer-events-none z-30"
@@ -1197,7 +1300,7 @@ export const FlipBookView: React.FC<FlipBookViewProps> = ({
           />
         )}
 
-        {/* 7. Center Book Spine Seam & Stitched Binding (desktop spread only) */}
+        {/* 7. Center Book Spine Seam & Stitched Binding */}
         {!isMobile && (
           <div
             className="absolute top-0 bottom-0 left-1/2 -translate-x-1/2 w-5 pointer-events-none z-30"
@@ -1206,7 +1309,6 @@ export const FlipBookView: React.FC<FlipBookViewProps> = ({
                 'linear-gradient(to right, rgba(0,0,0,0.3) 0%, rgba(0,0,0,0.85) 50%, rgba(0,0,0,0.3) 100%)',
             }}
           >
-            {/* Subtle Stitched Bookbinding Thread Knots */}
             <div className="absolute top-8 left-1/2 -translate-x-1/2 w-1 h-1.5 rounded-full bg-amber-100/40 shadow-xs" />
             <div className="absolute top-1/4 left-1/2 -translate-x-1/2 w-1 h-1.5 rounded-full bg-amber-100/35 shadow-xs" />
             <div className="absolute top-1/2 left-1/2 -translate-x-1/2 w-1 h-1.5 rounded-full bg-amber-100/40 shadow-xs" />
@@ -1215,13 +1317,12 @@ export const FlipBookView: React.FC<FlipBookViewProps> = ({
           </div>
         )}
 
-        {/* 8. Satin Bookmark Ribbon draping across the open spread (desktop spread only) */}
+        {/* 8. Satin Bookmark Ribbon draping across the open spread */}
         {!isMobile && showRibbon && (
           <div
-            className="absolute top-0 left-[53%] w-3.5 pointer-events-none z-30 transition-all duration-300"
+            className="absolute top-0 left-[53%] w-3.5 pointer-events-none z-30"
             style={{
               height: '75%',
-              filter: 'drop-shadow(2px 5px 8px rgba(0,0,0,0.55))',
             }}
           >
             <div
@@ -1232,7 +1333,6 @@ export const FlipBookView: React.FC<FlipBookViewProps> = ({
                 clipPath: 'polygon(0 0, 100% 0, 100% 100%, 50% calc(100% - 12px), 0 100%)',
               }}
             >
-              {/* Silk thread sheen reflection */}
               <div className="absolute inset-y-0 left-1 w-0.5 bg-white/25 pointer-events-none" />
             </div>
           </div>
@@ -1250,10 +1350,11 @@ export const FlipBookView: React.FC<FlipBookViewProps> = ({
             maxWidth={1600}
             minHeight={isMobile ? 320 : 340}
             maxHeight={1800}
-            maxShadowOpacity={0.65}
+            maxShadowOpacity={0.5}
             showCover={false}
             usePortrait={isMobile}
             mobileScrollSupport={false}
+            renderOnlyPageLengthChange={true}
             className="flip-book-container overflow-hidden rounded-xs"
             style={{ margin: 'auto' }}
             onFlip={handleFlip}
@@ -1267,7 +1368,7 @@ export const FlipBookView: React.FC<FlipBookViewProps> = ({
                     : currentPage - 1
             }
             drawShadow={true}
-            flippingTime={600}
+            flippingTime={480}
             startZIndex={0}
             autoSize={true}
             clickEventForward={true}
@@ -1282,7 +1383,7 @@ export const FlipBookView: React.FC<FlipBookViewProps> = ({
       </div>
 
       {/* Subtle Gesture Hint Overlay at Bottom */}
-      <p className="absolute bottom-1.5 left-1/2 -translate-x-1/2 z-30 pointer-events-none text-[10px] font-serif tracking-widest text-amber-200/60 uppercase text-center drop-shadow-md bg-black/45 backdrop-blur-xs py-0.5 px-3 rounded-full border border-white/5 truncate max-w-[90vw]">
+      <p className="absolute bottom-1.5 left-1/2 -translate-x-1/2 z-30 pointer-events-none text-[10px] font-serif tracking-widest text-amber-200/60 uppercase text-center bg-black/65 py-0.5 px-3 rounded-full border border-white/5 truncate max-w-[90vw]">
         ❖ Turn pages with Arrow Keys (← / →) or by clicking/dragging corners ❖
       </p>
     </div>
