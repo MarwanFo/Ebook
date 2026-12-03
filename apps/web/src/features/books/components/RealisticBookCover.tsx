@@ -96,169 +96,166 @@ function getCoverPalette(title: string) {
   return palettes[index] ?? palettes[0]!;
 }
 
-export const RealisticBookCover: React.FC<RealisticBookCoverProps> = ({
-  title,
-  author,
-  coverUrl,
-  format: _format,
-  isReading = false,
-  className = '',
-}) => {
-  const [imageFailed, setImageFailed] = useState(false);
-  const cleanTitle = formatBookTitle(title);
-  const palette = getCoverPalette(cleanTitle || title);
-  const hasRealImage = Boolean(coverUrl && !imageFailed);
+export const RealisticBookCover: React.FC<RealisticBookCoverProps> = React.memo(
+  ({ title, author, coverUrl, format: _format, isReading = false, className = '' }) => {
+    const [imageFailed, setImageFailed] = useState(false);
+    const cleanTitle = formatBookTitle(title);
+    const palette = getCoverPalette(cleanTitle || title);
+    const hasRealImage = Boolean(coverUrl && !imageFailed);
 
-  return (
-    <div
-      className={`group relative aspect-[2/3] w-full select-none transition-all duration-300 transform-gpu perspective-[1200px] hover:-translate-y-1.5 hover:rotate-[-1.5deg] ${className}`}
-      style={{
-        filter:
-          'drop-shadow(3px 8px 12px rgba(0, 0, 0, 0.35)) drop-shadow(1px 2px 4px rgba(0, 0, 0, 0.2))',
-      }}
-    >
-      {/* Physical 3D Book Base Container */}
-      <div className="relative w-full h-full rounded-r-md rounded-l-xs overflow-hidden flex bg-neutral-900 border-t border-b border-r border-black/40">
-        {/* Physical Rounded Spine (Left Edge) */}
-        <div className="relative w-4.5 sm:w-5 h-full bg-gradient-to-r from-black/80 via-black/20 to-black/60 flex-shrink-0 z-20 shadow-[inset_-2px_0_4px_rgba(0,0,0,0.6)]">
-          {/* Subtle Horizontal Spine Ribs (traditional bookbinding cords) */}
-          <div className="absolute inset-0 flex flex-col justify-around py-6 opacity-30 pointer-events-none">
-            <div className="h-0.5 bg-black border-t border-white/20" />
-            <div className="h-0.5 bg-black border-t border-white/20" />
-            <div className="h-0.5 bg-black border-t border-white/20" />
-            <div className="h-0.5 bg-black border-t border-white/20" />
-          </div>
-        </div>
-
-        {/* Book Spine Crease / Hinge Shadow (the indent where the cover flexes) */}
+    return (
+      <div
+        className={`group relative aspect-[2/3] w-full select-none transition-transform duration-200 transform-gpu hover:-translate-y-1.5 hover:rotate-[-1.5deg] ${className}`}
+        style={{ contain: 'layout style paint' }}
+      >
+        {/* Physical 3D Book Base Container */}
         <div
-          className="absolute left-4.5 sm:left-5 top-0 bottom-0 w-2.5 pointer-events-none z-30"
+          className="relative w-full h-full rounded-r-md rounded-l-xs overflow-hidden flex bg-neutral-900 border-t border-b border-r border-black/40"
           style={{
-            background:
-              'linear-gradient(to right, rgba(0,0,0,0.6) 0%, rgba(255,255,255,0.15) 30%, rgba(0,0,0,0.4) 70%, transparent 100%)',
+            boxShadow: '3px 8px 14px rgba(0, 0, 0, 0.34), 1px 2px 4px rgba(0, 0, 0, 0.2)',
           }}
-        />
-
-        {/* Main Cover Face */}
-        <div className="relative flex-1 h-full overflow-hidden">
-          {hasRealImage ? (
-            /* Real Book Cover Image with Physical Sheen */
-            <div className="w-full h-full relative">
-              <img
-                src={coverUrl!}
-                alt={title}
-                onError={() => setImageFailed(true)}
-                className="w-full h-full object-cover"
-                loading="lazy"
-              />
-              {/* Glossy / Satin Paper Sheen Highlight */}
-              <div
-                className="absolute inset-0 pointer-events-none opacity-40 mix-blend-overlay"
-                style={{
-                  background:
-                    'linear-gradient(115deg, rgba(255,255,255,0.4) 0%, transparent 40%, rgba(0,0,0,0.3) 100%)',
-                }}
-              />
+        >
+          {/* Physical Rounded Spine (Left Edge) */}
+          <div className="relative w-4.5 sm:w-5 h-full bg-gradient-to-r from-black/80 via-black/20 to-black/60 flex-shrink-0 z-20 shadow-[inset_-2px_0_4px_rgba(0,0,0,0.6)]">
+            {/* Subtle Horizontal Spine Ribs (traditional bookbinding cords) */}
+            <div className="absolute inset-0 flex flex-col justify-around py-6 opacity-30 pointer-events-none">
+              <div className="h-0.5 bg-black border-t border-white/20" />
+              <div className="h-0.5 bg-black border-t border-white/20" />
+              <div className="h-0.5 bg-black border-t border-white/20" />
+              <div className="h-0.5 bg-black border-t border-white/20" />
             </div>
-          ) : (
-            /* Procedural Collector's Edition Vintage Hardcover */
-            <div
-              className={`w-full h-full bg-gradient-to-b ${palette.bg} p-4 sm:p-5 flex flex-col justify-between text-center relative overflow-hidden`}
-            >
-              {/* Cloth / Leather Texture Overlay */}
-              <div
-                className="absolute inset-0 pointer-events-none opacity-20"
-                style={{
-                  backgroundImage: `radial-gradient(circle at 50% 50%, rgba(255,255,255,0.15) 1px, transparent 1px)`,
-                  backgroundSize: '4px 4px',
-                }}
-              />
+          </div>
 
-              {/* Gilded Double Border & Ornate Corners */}
-              <div
-                className={`absolute inset-2 sm:inset-3 border-2 ${palette.border} rounded-sm pointer-events-none flex items-center justify-center p-1`}
-              >
-                <div className={`w-full h-full border ${palette.border} opacity-70`} />
+          {/* Book Spine Crease / Hinge Shadow (the indent where the cover flexes) */}
+          <div
+            className="absolute left-4.5 sm:left-5 top-0 bottom-0 w-2.5 pointer-events-none z-30"
+            style={{
+              background:
+                'linear-gradient(to right, rgba(0,0,0,0.6) 0%, rgba(255,255,255,0.15) 30%, rgba(0,0,0,0.4) 70%, transparent 100%)',
+            }}
+          />
+
+          {/* Main Cover Face */}
+          <div className="relative flex-1 h-full overflow-hidden">
+            {hasRealImage ? (
+              /* Real Book Cover Image with Physical Sheen */
+              <div className="w-full h-full relative">
+                <img
+                  src={coverUrl!}
+                  alt={title}
+                  onError={() => setImageFailed(true)}
+                  className="w-full h-full object-cover"
+                  loading="lazy"
+                />
+                {/* Glossy / Satin Paper Sheen Highlight */}
+                <div
+                  className="absolute inset-0 pointer-events-none opacity-30"
+                  style={{
+                    background:
+                      'linear-gradient(115deg, rgba(255,255,255,0.35) 0%, transparent 40%, rgba(0,0,0,0.28) 100%)',
+                  }}
+                />
               </div>
+            ) : (
+              /* Procedural Collector's Edition Vintage Hardcover */
+              <div
+                className={`w-full h-full bg-gradient-to-b ${palette.bg} p-4 sm:p-5 flex flex-col justify-between text-center relative overflow-hidden`}
+              >
+                {/* Cloth / Leather Texture Overlay */}
+                <div
+                  className="absolute inset-0 pointer-events-none opacity-20"
+                  style={{
+                    backgroundImage: `radial-gradient(circle at 50% 50%, rgba(255,255,255,0.15) 1px, transparent 1px)`,
+                    backgroundSize: '4px 4px',
+                  }}
+                />
 
-              {/* Top Header: Format & Emblem */}
-              <div className="relative z-10 pt-2">
-                <div className="inline-flex items-center justify-center gap-1 px-2 py-0.5 rounded-full bg-black/40 border border-white/10 text-[9px] font-bold uppercase tracking-widest text-amber-200/90 shadow-xs">
-                  <BookOpen className="w-2.5 h-2.5" />
-                  <span>CLASSIC EDITION</span>
+                {/* Gilded Double Border & Ornate Corners */}
+                <div
+                  className={`absolute inset-2 sm:inset-3 border-2 ${palette.border} rounded-sm pointer-events-none flex items-center justify-center p-1`}
+                >
+                  <div className={`w-full h-full border ${palette.border} opacity-70`} />
+                </div>
+
+                {/* Top Header: Format & Emblem */}
+                <div className="relative z-10 pt-2">
+                  <div className="inline-flex items-center justify-center gap-1 px-2 py-0.5 rounded-full bg-black/40 border border-white/10 text-[9px] font-bold uppercase tracking-widest text-amber-200/90 shadow-xs">
+                    <BookOpen className="w-2.5 h-2.5" />
+                    <span>CLASSIC EDITION</span>
+                  </div>
+                </div>
+
+                {/* Center: Embossed Book Title & Author */}
+                <div className="relative z-10 px-2 my-auto">
+                  <h3
+                    className={`font-serif text-sm sm:text-base font-bold leading-snug tracking-tight text-white line-clamp-3`}
+                    style={{
+                      textShadow:
+                        '0 1px 2px rgba(0,0,0,0.9), 0 0 10px rgba(255,215,0,0.2), 0 -1px 1px rgba(255,255,255,0.2)',
+                    }}
+                  >
+                    {cleanTitle || title}
+                  </h3>
+
+                  {author && (
+                    <p
+                      className={`font-serif text-[11px] sm:text-xs mt-2 italic tracking-wide ${palette.accent} line-clamp-1`}
+                      style={{ textShadow: '0 1px 2px rgba(0,0,0,0.8)' }}
+                    >
+                      {author}
+                    </p>
+                  )}
+                </div>
+
+                {/* Bottom: Classic Printer's Ornament Emblem */}
+                <div className="relative z-10 pb-1 flex justify-center opacity-80">
+                  <svg
+                    className="w-8 h-4 text-amber-300/80"
+                    viewBox="0 0 40 20"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="1.2"
+                  >
+                    <path d="M5 10 C 15 2, 25 2, 35 10 C 25 18, 15 18, 5 10 Z" />
+                    <circle cx="20" cy="10" r="2.5" fill="currentColor" />
+                  </svg>
                 </div>
               </div>
+            )}
 
-              {/* Center: Embossed Book Title & Author */}
-              <div className="relative z-10 px-2 my-auto">
-                <h3
-                  className={`font-serif text-sm sm:text-base font-bold leading-snug tracking-tight text-white line-clamp-3`}
-                  style={{
-                    textShadow:
-                      '0 1px 2px rgba(0,0,0,0.9), 0 0 10px rgba(255,215,0,0.2), 0 -1px 1px rgba(255,255,255,0.2)',
-                  }}
-                >
-                  {cleanTitle || title}
-                </h3>
+            {/* Right Edge: Stacked Paper Pages Simulation (3D Book Block) */}
+            <div
+              className="absolute top-0 bottom-0 right-0 w-2.5 pointer-events-none z-20"
+              style={{
+                background:
+                  'repeating-linear-gradient(to right, #fbf7ee 0px, #fbf7ee 1px, #e4d8c2 2px, #fbf7ee 3px)',
+                boxShadow: 'inset 2px 0 3px rgba(0,0,0,0.25)',
+              }}
+            />
 
-                {author && (
-                  <p
-                    className={`font-serif text-[11px] sm:text-xs mt-2 italic tracking-wide ${palette.accent} line-clamp-1`}
-                    style={{ textShadow: '0 1px 2px rgba(0,0,0,0.8)' }}
-                  >
-                    {author}
-                  </p>
-                )}
-              </div>
+            {/* Bottom Edge: Paper Pages Depth */}
+            <div
+              className="absolute bottom-0 left-0 right-0 h-1.5 pointer-events-none z-20"
+              style={{
+                background:
+                  'repeating-linear-gradient(to bottom, #fbf7ee 0px, #fbf7ee 1px, #d8cca8 2px)',
+                boxShadow: 'inset 0 1px 2px rgba(0,0,0,0.2)',
+              }}
+            />
+          </div>
 
-              {/* Bottom: Classic Printer's Ornament Emblem */}
-              <div className="relative z-10 pb-1 flex justify-center opacity-80">
-                <svg
-                  className="w-8 h-4 text-amber-300/80"
-                  viewBox="0 0 40 20"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="1.2"
-                >
-                  <path d="M5 10 C 15 2, 25 2, 35 10 C 25 18, 15 18, 5 10 Z" />
-                  <circle cx="20" cy="10" r="2.5" fill="currentColor" />
-                </svg>
-              </div>
-            </div>
+          {/* Satin Bookmark Ribbon (for currently reading books) */}
+          {isReading && (
+            <div
+              className="absolute -top-1 right-5 w-3 h-8 bg-red-600 shadow-md z-40 flex items-end justify-center pb-1 pointer-events-none transition-transform group-hover:translate-y-1"
+              style={{
+                clipPath: 'polygon(0 0, 100% 0, 100% 100%, 50% 80%, 0 100%)',
+              }}
+            />
           )}
-
-          {/* Right Edge: Stacked Paper Pages Simulation (3D Book Block) */}
-          <div
-            className="absolute top-0 bottom-0 right-0 w-2.5 pointer-events-none z-20"
-            style={{
-              background:
-                'repeating-linear-gradient(to right, #fbf7ee 0px, #fbf7ee 1px, #e4d8c2 2px, #fbf7ee 3px)',
-              boxShadow: 'inset 2px 0 3px rgba(0,0,0,0.25)',
-            }}
-          />
-
-          {/* Bottom Edge: Paper Pages Depth */}
-          <div
-            className="absolute bottom-0 left-0 right-0 h-1.5 pointer-events-none z-20"
-            style={{
-              background:
-                'repeating-linear-gradient(to bottom, #fbf7ee 0px, #fbf7ee 1px, #d8cca8 2px)',
-              boxShadow: 'inset 0 1px 2px rgba(0,0,0,0.2)',
-            }}
-          />
         </div>
-
-        {/* Satin Bookmark Ribbon (for currently reading books) */}
-        {isReading && (
-          <div
-            className="absolute -top-1 right-5 w-3 h-8 bg-red-600 shadow-md z-40 flex items-end justify-center pb-1 pointer-events-none transition-transform group-hover:translate-y-1"
-            style={{
-              clipPath: 'polygon(0 0, 100% 0, 100% 100%, 50% 80%, 0 100%)',
-              filter: 'drop-shadow(0 2px 3px rgba(0,0,0,0.4))',
-            }}
-          />
-        )}
       </div>
-    </div>
-  );
-};
+    );
+  },
+);
+RealisticBookCover.displayName = 'RealisticBookCover';

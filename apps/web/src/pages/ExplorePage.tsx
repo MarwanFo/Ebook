@@ -380,7 +380,7 @@ export const ExplorePage: React.FC = () => {
 
                   {/* Download count badge */}
                   {book.downloadCount > 0 && (
-                    <div className="absolute top-1.5 right-1.5 z-10 px-2 py-0.5 rounded-full bg-black/70 backdrop-blur-xs text-[10px] font-mono text-amber-200 font-medium flex items-center gap-1 shadow-xs pointer-events-none">
+                    <div className="absolute top-1.5 right-1.5 z-10 px-2 py-0.5 rounded-full bg-black/75 text-[10px] font-mono text-amber-200 font-medium flex items-center gap-1 shadow-xs pointer-events-none">
                       <Flame className="w-3 h-3 text-orange-400" />
                       <span>
                         {book.downloadCount > 1000

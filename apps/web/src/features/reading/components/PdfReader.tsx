@@ -509,7 +509,7 @@ export const PdfReader: React.FC<PdfReaderProps> = ({ bookId, bookTitle, author 
               totalPages={totalPages}
               pdfDoc={pdfDoc}
               currentPage={currentPage}
-              onPageChange={(page) => goToPage(page)}
+              onPageChange={goToPage}
               theme={theme}
             />
           </FlipBookErrorBoundary>

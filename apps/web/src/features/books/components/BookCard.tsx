@@ -66,7 +66,7 @@ export const BookCard: React.FC<BookCardProps> = ({ book, onSelect, onRead, onDe
         />
         {onRead && (
           <div className="absolute inset-x-2 bottom-2 z-20 opacity-0 group-hover:opacity-100 transition-opacity flex justify-center pointer-events-none">
-            <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-black/75 text-white text-[10px] font-semibold backdrop-blur-xs shadow">
+            <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-black/80 text-white text-[10px] font-semibold shadow">
               <BookOpen className="w-3 h-3" />
               {book.status === BookStatus.READING ? 'Continue Reading' : 'Read Now'}
             </span>
