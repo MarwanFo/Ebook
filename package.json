@@ -8,7 +8,7 @@
     "pnpm": ">=10.0.0"
   },
   "scripts": {
-    "prepare": "pnpm --filter @bookflow/shared-types build",
+    "prepare": "pnpm --filter @bookflow/shared-types build && pnpm --filter @bookflow/api db:generate",
     "dev": "pnpm --parallel --filter \"@bookflow/*\" dev",
     "dev:api": "pnpm --filter @bookflow/api dev",
     "dev:web": "pnpm --filter @bookflow/web dev",

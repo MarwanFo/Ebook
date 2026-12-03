@@ -2,6 +2,11 @@ import { Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { CookieOptions, Response } from 'express';
 
+type CookieCapableResponse = Response & {
+  cookie: (name: string, val: string, options: CookieOptions) => unknown;
+  clearCookie: (name: string, options: CookieOptions) => unknown;
+};
+
 @Injectable()
 export class CookieService {
   private readonly isProduction: boolean;
@@ -35,7 +40,8 @@ export class CookieService {
       maxAge: this.maxAgeMs,
     };
 
-    res.cookie(this.cookieName, refreshToken, options);
+    const cookieRes = res as unknown as CookieCapableResponse;
+    cookieRes.cookie(this.cookieName, refreshToken, options);
   }
 
   /**
@@ -50,6 +56,7 @@ export class CookieService {
       maxAge: 0,
     };
 
-    res.clearCookie(this.cookieName, options);
+    const cookieRes = res as unknown as CookieCapableResponse;
+    cookieRes.clearCookie(this.cookieName, options);
   }
 }
